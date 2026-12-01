@@ -1,6 +1,6 @@
 # UI Design
 
-The first version (v1) of the web app for the music-db playlist platform. It's built on the API in [API-Design.md](API-Design.md). This file is the source of truth for the UI: what each screen shows, how it behaves, which API calls it makes, and which API changes it needs.
+The first version (v1) of **Runlist**, the web app of the music-db playlist platform. It's built on the API in [API-Design.md](API-Design.md). This file is the source of truth for the UI: what each screen shows, how it behaves, which API calls it makes, and which API changes it needs.
 
 **Working name:** *Runlist*, a list of songs to run through. The name is a placeholder and appears only in the mockups.
 
@@ -629,7 +629,7 @@ In the mockups you can try: searching songs, the add menu (last used first, then
 | ID | Need | Now in API-Design.md | Needed by |
 |---|---|---|---|
 | G-01 | **5-favorite limit** (BR-04), and an atomic swap for the Replace dialog. | Trigger `playlist_follow_limit` → `422 favorite_limit_reached`; `PUT /me/following/playlists/{id}` with `{ "replaces": old_id }`. [Favorites](API-Design.md#favorites) | S3, S6, S7, S8 |
-| G-01b | **Favoriting your own playlist** (BR-05). | Allowed; no self-check on `playlist_follow`. Still to confirm against the schema. [Favorites](API-Design.md#favorites) | S7, S8 |
+| G-01b | **Favoriting your own playlist** (BR-05). | Allowed; no self-check on `playlist_follow` (confirmed, DB-02). [Favorites](API-Design.md#favorites) | S7, S8 |
 | G-02 | **Another person's favorites**, A–Z. | `GET /users/{username}/favorites?sort=name`; `?sort=name` on `GET /me/following/playlists`. [`GET /users/{username}/favorites`](API-Design.md#get-usersusernamefavorites) | S3, S8 |
 | G-03 | **20-song limit** (BR-03, D-14). | Trigger `playlist_track_limit` ([DB-04](DB-Design.md#db-04-track-limit-20-per-playlist)) → `422 playlist_full`; at most 20 `track_ids` per request. [Limits](API-Design.md#limits) | S4, S5, S7 |
 | G-04 | **20-playlist limit** (BR-02), and the counts for the UI. | Trigger `playlist_owner_limit` → `422 playlist_limit_reached`; `owned_playlist_count`, `favorite_count` on `GET /me`. [Limits](API-Design.md#limits) | S3, S5 |
@@ -645,22 +645,22 @@ In the mockups you can try: searching songs, the add menu (last used first, then
 Smaller notes:
 - **Words:** the API keeps "follow". The UI says "favorite". If "follow a playlist" will mean something else later (for example, a feed without the limit of 5), favorites would need their own table. Today one relationship is enough.
 - **Login (D-01):** API-Design.md now describes the API's own login in [Authentication](API-Design.md#authentication-auth).
-- **REQUIREMENTS.md** doesn't list these changes yet. It should get new IDs for them when the implementation picks them up.
+- **Status (2026-12-01):** all twelve are implemented in the API and the database and deployed. REQUIREMENTS.md lists them (ACC-20, ACC-21, USR-06, PL-28 to PL-32, FOL-10 to FOL-12, CAT-18, CAT-19).
 - **Avatar:** `avatar_url` only takes a URL, and there's no upload. v1 shows initials when it's empty.
-- **CORS:** the web app's origin has to be allowed (REQUIREMENTS.md SEC-05).
+- **CORS:** in dev the API allows `http://localhost:5173` (REQUIREMENTS.md SEC-02). In prod the browser only talks to the UI's origin, whose nginx forwards `/api` to the API, so no CORS is involved.
 
 ---
 
 ## Implementation notes (React)
 
-The stack is React (D-03). It's built in [ui-react-music](https://github.com/oggmont/ui-react-music) (local clone `../ui-react-music`). These are suggestions for the first build, not decisions: the libraries can change without changing anything else in this document.
+The stack is React (D-03). It's built in [ui-react-runlist](https://github.com/oggmont/ui-react-runlist) (local clone `../ui-react-runlist`) and deployed to prod on GCP. These were suggestions for the first build, not decisions: the libraries can change without changing anything else in this document. **As built (2026-12-01):** everything below as suggested, except plain JavaScript (JSX) instead of TypeScript, and a hand-written API client (`src/api/client.js`, `endpoints.js`) instead of one generated from OpenAPI. Product limits live in `src/lib/limits.js`; tests use Vitest, Testing Library and MSW.
 
 | Concern | Suggestion | Why |
 |---|---|---|
-| Language and build | TypeScript, Vite | Types for the API's JSON; a fast dev server and a plain static build. |
+| Language and build | TypeScript, Vite (built: JavaScript, Vite) | Types for the API's JSON; a fast dev server and a plain static build. |
 | Routes | React Router, with the routes in [Information architecture](#information-architecture) | Search state lives in the URL (`/songs?q=`). |
 | Server data | TanStack Query | Caching, cancelling stale searches, and optimistic updates with rollback (add, favorite, remove) are built in. |
-| API client | Generated from the API's OpenAPI document (springdoc, REQUIREMENTS.md §21) | The types follow the API with no hand-written copies. |
+| API client | Generated from the API's OpenAPI document (springdoc, REQUIREMENTS.md §21) (built: hand-written) | The types follow the API with no hand-written copies. |
 | Auth (JWT, D-11) | JWT access token in memory, refresh token handled as API-Design.md [Tokens (JWT)](API-Design.md#tokens-jwt) describes; one place (an API-client wrapper) adds `Authorization: Bearer`, refreshes before `exp`, and retries a `401` once after a refresh. Don't trust the JWT's `role` claim for anything but display. | Tokens never land in `localStorage`. |
 | Styling | CSS variables taken from [Design-System.md](ui/Design-System.md) (Proposal A values), CSS modules or a similar scoped approach | The tokens are already defined as CSS variables in the mockups. |
 | Accessible pieces | A headless library for the menu, dialog and toast (for example Radix UI or React Aria) | Focus trapping, keyboard support and ARIA roles are hard to get right by hand. |

@@ -1,13 +1,15 @@
-# Requirements: music-db REST API
+# Requirements: Runlist REST API
 
 Every requirement found in the two sources below, in one list. Each requirement has an ID so it can be referenced from issues, tests and reviews.
 
 | Source | Tag | What it is |
 |---|---|---|
 | [API-Design.md](API-Design.md) (this repo) | **D** | The design: the contract for the API. |
-| [`api-spring-music`](../api-spring-music) | **I** | The Spring Boot implementation of the design: its code, configuration, tests, README and CLAUDE.md. |
+| [`restapi-spring-runlist`](https://github.com/oggmont/restapi-spring-runlist) | **I** | The Spring Boot implementation of the design: its code, configuration, tests, README and CLAUDE.md. Its Maven artifact is still named `api-spring-music`. |
 
-**D+I** means both sources state the requirement. **I** alone means the implementation added it, or changed what the design said. [Design vs. implementation](#24-design-vs-implementation) lists the places where the two disagree.
+**D+I** means both sources state the requirement. **I** alone means the implementation added it and the design doesn't need to say it (configuration, operations, code structure). [Design vs. implementation](#24-design-vs-implementation) lists the places where the two still disagree.
+
+**Status (2026-12-01):** every requirement here is implemented, including the web UI's changes (favorites, limits, visibility that follows favorites, random picks, song search), and deployed to prod. The open problem is the integration tests (TST-04).
 
 **Contents**
 
@@ -54,7 +56,7 @@ Every requirement found in the two sources below, in one list. Each requirement 
 | GEN-09 | List endpoints accept `?limit=` (default 20, minimum 1, maximum 100) and `?offset=` (minimum 0). | D+I |
 | GEN-10 | Paged responses have the shape `{ "items": [...], "limit": 20, "offset": 0, "total": 193 }`. | D+I |
 | GEN-11 | Lists that change often also accept a keyset cursor that stays stable while items are added: `?after_position=` on playlist entries, and `?before=<saved_at>` on the library. | D+I |
-| GEN-12 | The library cursor also accepts `before_id`, which breaks ties between items saved at the same instant. | I |
+| GEN-12 | The library cursor also accepts `before_id`, which breaks ties between items saved at the same instant. | D+I |
 | GEN-13 | `PATCH` changes only the fields that are sent. Sending `null` clears a nullable field. The API can tell a field that was not sent apart from a field sent as `null`. | I |
 | GEN-14 | Catalog reads and public-playlist reads work without a token. Everything under `/me`, and every write, needs one. | D+I |
 | GEN-15 | Responses are compressed. | I |
@@ -67,24 +69,24 @@ Every requirement found in the two sources below, in one list. Each requirement 
 | AUTH-01 | Requests authenticate with `Authorization: Bearer <token>`. | D+I |
 | AUTH-02 | The API reads the token's `sub` claim and finds the user through `app_user.auth_subject`. | D+I |
 | AUTH-03 | The `public` (music) schema never stores passwords. | D+I |
-| AUTH-04 | The design expects tokens from an external login provider (Auth0, Cognito, Keycloak, Supabase…). | D |
-| AUTH-05 | The implementation issues its own JWTs: it is the "login provider" of the design. | I |
-| AUTH-06 | `POST /auth/login` takes a `username` (or email) and a `password`, and returns `access_token`, `token_type` (`Bearer`), `expires_in`, `refresh_token` and the refresh token's lifetime. | I |
-| AUTH-07 | `POST /auth/refresh` exchanges a refresh token for new tokens. The old refresh token stops working. | I |
-| AUTH-08 | `POST /auth/logout` ends the session that a refresh token belongs to. An unknown token is ignored, and the answer is `204`. | I |
-| AUTH-09 | Token responses carry `Cache-Control: no-store` and `Pragma: no-cache`. | I |
-| AUTH-10 | Access tokens are JWTs signed with HMAC-SHA256 and valid for 15 minutes by default. | I |
-| AUTH-11 | Access-token claims: `iss`, `aud`, `sub` (the `auth_subject`), `iat`, `nbf`, `exp`, `jti`, `preferred_username` and `role`. `iss` and `aud` are checked on every request. | I |
-| AUTH-12 | Authorization never trusts the token's `role` claim. The role is read from the database on every request, so a role change applies at once. | I |
-| AUTH-13 | A token whose account was deleted, or whose `sub` is missing or unknown, is rejected with `401`. | I |
-| AUTH-14 | Refresh tokens are opaque (32 random bytes, Base64URL), valid for 14 days by default, single-use, and stored only as SHA-256 hashes. | I |
-| AUTH-15 | Every refresh token from one login belongs to a family. Presenting a used or revoked token again revokes the whole family (reuse detection), and the reuse is logged as a warning. | I |
-| AUTH-16 | An unknown, expired, used or revoked refresh token answers `401 invalid_grant`. | I |
-| AUTH-17 | A wrong password and an unknown user get the same answer (`401 invalid_credentials`). The API checks a dummy hash for an unknown user, so the response time doesn't reveal whether the account exists. | I |
+| AUTH-04 | An external login provider (Auth0, Cognito, Keycloak, Supabase…) can replace the API's own login later without changing the rest of the API, because every endpoint relies only on the token's `sub`. | D |
+| AUTH-05 | The API issues its own JWTs: it is the login provider (UI decisions D-01, D-11). | D+I |
+| AUTH-06 | `POST /auth/login` takes a `username` (or email) and a `password`, and returns `access_token`, `token_type` (`Bearer`), `expires_in`, `refresh_token` and the refresh token's lifetime. | D+I |
+| AUTH-07 | `POST /auth/refresh` exchanges a refresh token for new tokens. The old refresh token stops working. | D+I |
+| AUTH-08 | `POST /auth/logout` ends the session that a refresh token belongs to. An unknown token is ignored, and the answer is `204`. | D+I |
+| AUTH-09 | Token responses carry `Cache-Control: no-store` and `Pragma: no-cache`. | D+I |
+| AUTH-10 | Access tokens are JWTs signed with HMAC-SHA256 and valid for 15 minutes by default. | D+I |
+| AUTH-11 | Access-token claims: `iss`, `aud`, `sub` (the `auth_subject`), `iat`, `nbf`, `exp`, `jti`, `preferred_username` and `role`. `iss` and `aud` are checked on every request. | D+I |
+| AUTH-12 | Authorization never trusts the token's `role` claim. The role is read from the database on every request, so a role change applies at once. | D+I |
+| AUTH-13 | A token whose account was deleted, or whose `sub` is missing or unknown, is rejected with `401`. | D+I |
+| AUTH-14 | Refresh tokens are opaque (32 random bytes, Base64URL), valid for 14 days by default, single-use, and stored only as SHA-256 hashes. | D+I |
+| AUTH-15 | Every refresh token from one login belongs to a family. Presenting a used or revoked token again revokes the whole family (reuse detection), and the reuse is logged as a warning. | D+I |
+| AUTH-16 | An unknown, expired, used or revoked refresh token answers `401 invalid_grant`. | D+I |
+| AUTH-17 | A wrong password and an unknown user get the same answer (`401 invalid_credentials`). The API checks a dummy hash for an unknown user, so the response time doesn't reveal whether the account exists. | D+I |
 | AUTH-18 | An account without a password (such as the seed users) can't log in. | I |
 | AUTH-19 | Passwords are hashed with bcrypt through a delegating encoder (an `{id}` prefix), so the algorithm can be upgraded later. Outdated hashes are re-encoded at login. | I |
-| AUTH-20 | Passwords chosen through the API need at least 8 characters, can't be blank, and can be at most 72 bytes in UTF-8 (`weak_password` / `password_too_long`, `422`). | I |
-| AUTH-21 | `PUT /me/password` changes the caller's password. It needs the current password (`422 wrong_password` when that is wrong), and it signs out all of the caller's sessions. | I |
+| AUTH-20 | Passwords chosen through the API need at least 8 characters, can't be blank, and can be at most 72 bytes in UTF-8 (`weak_password` / `password_too_long`, `422`). | D+I |
+| AUTH-21 | `PUT /me/password` changes the caller's password. It needs the current password (`422 wrong_password` when that is wrong), and it signs out all of the caller's sessions. | D+I |
 | AUTH-22 | Refresh tokens that expired more than a day ago are deleted once a day (default cron `0 30 3 * * *`, `app.jwt.cleanup-cron`). | I |
 | AUTH-23 | The API is stateless: no HTTP sessions, no CSRF tokens (bearer tokens only, no cookies), no form login, no HTTP Basic. | I |
 
@@ -98,21 +100,21 @@ Every requirement found in the two sources below, in one list. Each requirement 
 | AUTH-27 | A newly created super user gets `APP_ADMIN_EMAIL` (default `<username>@localhost`) and `APP_ADMIN_DISPLAY_NAME` (default: the username), and is marked verified. | I |
 | AUTH-28 | Startup fails if `APP_ADMIN_USERNAME` doesn't match `^[a-z0-9_.]{3,30}$`. | I |
 | AUTH-29 | A super-user password shorter than 12 characters logs a warning at startup. | I |
-| AUTH-30 | The super user of this deployment is `oscargm` (user 8, role `admin`). db-postgresql-music seeds the account without a password, and the API sets its password from the environment. | I |
+| AUTH-30 | The super user is `oscargm` (user 1, role `admin`), the only user in the seed. db-postgresql-runlist seeds the account and its role without a password, and the API sets the password from the environment. | I |
 | AUTH-31 | The log says whether the super user was created, or already existed and kept its password. | I |
 
 ## 3. Roles and authorization
 
 | ID | Requirement | Source |
 |---|---|---|
-| ROLE-01 | Catalog writes need an admin-style role. The design suggests adding something like `app_user.role` (`listener`, `curator`, `admin`). `is_verified` marks editorial and artist accounts, and is not a permission. | D |
-| ROLE-02 | There are three account roles: `listener`, `curator` and `admin`. Each role includes the ones below it (`admin > curator > listener`). | I |
-| ROLE-03 | Roles live in the API-owned `auth` schema (`auth.role`, `auth.user_account.role`), not in `public`. | I |
-| ROLE-04 | New accounts are `listener`. | I |
-| ROLE-05 | `listener`: everything under `/me`, plus playlists, library and follows. | I |
-| ROLE-06 | `curator`: also `/admin/**` (catalog writes). | I |
-| ROLE-07 | `admin`: also `/admin/users/**` (accounts) and `/actuator/**` beyond health and info. | I |
-| ROLE-08 | `GET /me` also returns the caller's `role`. | I |
+| ROLE-01 | Catalog writes need an account role (`curator` or higher). `is_verified` marks editorial and artist accounts, and is not a permission. | D+I |
+| ROLE-02 | There are three account roles: `listener`, `curator` and `admin`. Each role includes the ones below it (`admin > curator > listener`). | D+I |
+| ROLE-03 | Roles live in the API-owned `auth` schema (`auth.role`, `auth.user_account.role`), not in `public`. | D+I |
+| ROLE-04 | New accounts are `listener`. | D+I |
+| ROLE-05 | `listener`: everything under `/me`, plus playlists, library and follows. | D+I |
+| ROLE-06 | `curator`: also `/admin/**` (catalog writes). | D+I |
+| ROLE-07 | `admin`: also `/admin/users/**` (accounts) and `/actuator/**` beyond health and info. | D+I |
+| ROLE-08 | `GET /me` also returns the caller's `role`. | D+I |
 
 ### Playlist access
 
@@ -133,24 +135,27 @@ Every requirement found in the two sources below, in one list. Each requirement 
 | ID | Requirement | Source |
 |---|---|---|
 | ACC-01 | `POST /users` (sign-up) creates the caller's profile, with `username`, `display_name`, `email` and an optional `country_code`. | D+I |
-| ACC-02 | In the design, sign-up is called once after the first login with the provider, and the token's `sub` becomes `auth_subject`. | D |
-| ACC-03 | In the implementation, sign-up needs no token, also takes a `password`, and creates the profile and its credentials in one transaction. | I |
+| ACC-02 | If an external login provider replaces `/auth` later (AUTH-04), sign-up becomes a call made once after the first login with the provider, and the token's `sub` becomes `auth_subject`. | D |
+| ACC-03 | Sign-up needs no token, also takes a `password`, and creates the profile and its credentials in one transaction. The client then calls `POST /auth/login`. | D+I |
 | ACC-04 | Sign-up answers `201 Created` with `Location: /api/v1/users/{username}` and the profile (`user_id`, `username`, `display_name`, `country_code`, `bio`, `avatar_url`, `is_verified`, `follower_count`, `following_count`, `created_at`). | D+I |
 | ACC-05 | A username must match `^[a-z0-9_.]{3,30}$`. Otherwise the answer is `422`. | D+I |
 | ACC-06 | An unknown country code answers `422`. Country codes are ISO 3166-1 alpha-2 and are stored in upper case. | D+I |
 | ACC-07 | A taken username answers `409 username_taken`, and a taken email `409 email_taken`. | D+I |
 | ACC-08 | Validation limits: `display_name` at most 80 characters, `email` a valid address of at most 254 characters, `password` 8 to 72 characters. | I |
-| ACC-09 | `GET /me` returns the caller's profile, plus `email`, which is only ever shown to its owner. | D+I |
+| ACC-09 | `GET /me` returns the caller's profile, plus `email`, which is only ever shown to its owner, and the caller's `role`. | D+I |
 | ACC-10 | `PATCH /me` changes only the fields that are sent: `display_name`, `bio`, `avatar_url`, `country_code`. It answers `200 OK` with the updated profile. | D+I |
 | ACC-11 | `updated_at` is set by a database trigger. | D+I |
 | ACC-12 | Usernames are permanent, because they appear in URLs. Sending `username` in `PATCH /me` answers `422 username_immutable`. | D+I |
-| ACC-13 | `display_name` can't be cleared or blank. `null` clears `bio`, `avatar_url` and `country_code`. | I |
+| ACC-13 | `display_name` can't be cleared or blank. `null` clears `bio`, `avatar_url` and `country_code`. | D+I |
 | ACC-14 | Profile limits: `bio` at most 2000 characters, `avatar_url` an http(s) URL of at most 500 characters. | I |
 | ACC-15 | `DELETE /me` answers `204` and deletes the account with everything it owns: playlists, collaborations, library and follows (`ON DELETE CASCADE`). | D+I |
 | ACC-16 | After `DELETE /me`, triggers correct everyone's follower counts, and tracks the user added to other people's playlists stay, with `added_by = NULL`. | D+I |
 | ACC-17 | `DELETE /me` also removes the account's credentials and sessions, so its tokens stop working. | I |
 | ACC-18 | `GET /me/playlists` lists the playlists the caller owns or collaborates on, with `my_role` on each, from `playlist_summary` united with `playlist_collaborator`. | D+I |
-| ACC-19 | `GET /me/feed` lists the newest entries in playlists the caller follows or collaborates on, ordered by `playlist_track.added_at DESC` (example 23 in `examples.sql`). | D+I |
+| ACC-19 | `GET /me/feed` lists the newest entries in playlists the caller follows or collaborates on, ordered by `playlist_track.added_at DESC`. | D+I |
+| ACC-20 | **(UI, G-04)** `GET /me` also returns `owned_playlist_count` (limit 20) and `favorite_count` (limit 5). | D+I |
+| ACC-21 | **(UI, G-07 to G-09)** `GET /me/playlists` accepts `?role=owner\|editor\|viewer` (`422 invalid_role` otherwise), `?sort=name\|last_added\|created` (default `created`; `422 invalid_sort` otherwise; `name` is accent- and case-insensitive) and `?contains_track={track_id}`. Each item has `is_favorite`, `last_added_at` (when the caller last added a track to it, or null) and, with `contains_track`, whether it holds that track. | D+I |
+| ACC-22 | `PUT /me/password` changes the caller's password (see AUTH-21). | D+I |
 
 ## 5. Users
 
@@ -161,29 +166,30 @@ Every requirement found in the two sources below, in one list. Each requirement 
 | USR-03 | `GET /users/{username}/playlists` lists only that user's **public** playlists. | D+I |
 | USR-04 | `GET /users/{username}/followers` and `/following` return user cards from `user_follow` joined to `app_user`, newest first (`followed_at DESC`). | D+I |
 | USR-05 | User reads work without a token. | D+I |
+| USR-06 | **(UI, G-02)** `GET /users/{username}/favorites` lists the user's favorite playlists (at most 5, not paged), each with `owner` and `favorited_at`, sorted by `favorited_at` (default) or `?sort=name` (A–Z, accent-insensitive). `404` for an unknown user. | D+I |
 
 ## 6. Playlists
 
 | ID | Requirement | Source |
 |---|---|---|
-| PL-01 | `POST /playlists` creates a playlist with `name`, optional `description`, `visibility` (default `public`), optional `cover_url` and optional `track_ids` (in order). | D+I |
+| PL-01 | `POST /playlists` creates a playlist with `name`, optional `description`, optional `cover_url` and optional `track_ids` (in order). **(UI, G-10)** It is always `private`; sending `visibility` answers `422 visibility_follows_favorites`. | D+I |
 | PL-02 | The playlist and its first tracks are inserted in one transaction. | D+I |
 | PL-03 | Create answers `201 Created` with `Location`, `ETag` (the version), and the playlist, including `share_token` for the owner. | D+I |
-| PL-04 | An unknown visibility or track answers `422` (`unknown_visibility`, `unknown_track`). | D+I |
-| PL-05 | Limits: `name` 1 to 120 characters, `description` at most 2000, `cover_url` an http(s) URL of at most 500, at most 500 tracks per request. | I |
+| PL-04 | An unknown track answers `422 unknown_track`. | D+I |
+| PL-05 | Limits: `name` 1 to 120 characters, `description` at most 2000, `cover_url` an http(s) URL of at most 500, at most 20 tracks (PL-30). | D+I |
 | PL-06 | `GET /playlists/{id}` returns the playlist from `playlist_summary` after checking `playlist_can_view`, with an `ETag`. | D+I |
 | PL-07 | The playlist response has `playlist_id`, `name`, `description`, `visibility`, `cover_url`, `owner`, `is_collaborative`, `collaborator_count`, `track_count`, `duration_ms`, `follower_count`, `version`, `created_at`, `updated_at`. | D+I |
 | PL-08 | `my_access` (`can_view`, `can_edit`, `is_following`) is only sent with a token. | D+I |
 | PL-09 | An unlisted playlist opened by ID (not by share link) answers `404` to strangers. | D+I |
-| PL-10 | `PATCH /playlists/{id}` changes `name`, `description`, `visibility` or `cover_url`. Only the owner can do it, and it answers `200 OK` with the playlist. | D+I |
-| PL-11 | The design has `PATCH /playlists/{id}` send `If-Match`. The implementation checks `If-Match` on `PATCH` and `DELETE` only when it is sent. | D / I |
-| PL-12 | `PATCH` on a playlist: `null` clears `description` and `cover_url`. `name` and `visibility` can't be blank. | I |
-| PL-13 | Changing the visibility to `unlisted` or `private` removes the playlist from search and from the owner's profile at once. | D+I |
+| PL-10 | `PATCH /playlists/{id}` changes `name`, `description` or `cover_url`. Only the owner can do it (`403` for a collaborator), and it answers `200 OK` with the playlist. **(UI, G-11)** Sending `visibility` answers `422 visibility_follows_favorites`. | D+I |
+| PL-11 | `PATCH` and `DELETE /playlists/{id}` check `If-Match` only when it is sent. | D+I |
+| PL-12 | `PATCH` on a playlist: `null` clears `description` and `cover_url`. `name` can't be blank. | I |
+| PL-13 | A playlist that becomes `private` (its last favorite removed) leaves search, Discover and random picks at once. | D+I |
 | PL-14 | `DELETE /playlists/{id}` answers `204`. Only the owner can do it, and the playlist's entries, collaborators and follows are deleted with it. | D+I |
 | PL-15 | `GET /playlists/shared/{share_token}` opens a playlist by its share link and returns the same body as `GET /playlists/{id}`, without `share_token`. | D+I |
 | PL-16 | An unknown or malformed share token answers `404`. | D+I |
 | PL-17 | A share link only works while the playlist is `unlisted` or `public`. A `private` playlist is refused. | D+I |
-| PL-18 | `GET /playlists/shared/{share_token}/tracks` lets someone with a share link read the entries. | I |
+| PL-18 | `GET /playlists/shared/{share_token}/tracks` lets someone with a share link read the entries. | D+I |
 | PL-19 | `POST /playlists/{id}/share-token` (owner only) creates a new share link with `gen_random_uuid()`, answers `200 { "share_token": "…" }`, and the old link stops working at once. | D+I |
 | PL-20 | `POST /playlists/{id}/copy` copies a playlist the caller can view into a new **private** playlist the caller owns, keeping the track order. The optional body `{ "name": … }` defaults to the original's name. It answers `201 Created`. | D+I |
 
@@ -194,10 +200,20 @@ Every requirement found in the two sources below, in one list. Each requirement 
 | PL-21 | `playlist.version` changes on every change to the playlist's track list, and is sent as `ETag: "<version>"`. | D+I |
 | PL-22 | A write sends `If-Match: "<version>"`. If the version is current, the write goes ahead and the response carries the new `ETag`. | D+I |
 | PL-23 | A stale `If-Match` answers `412 Precondition Failed`, and the client reloads. | D+I |
-| PL-24 | A track-list write without `If-Match` answers `428 Precondition Required`. | I |
-| PL-25 | `If-Match` uses strong comparison (RFC 9110). A weak tag (`W/"1"`) never matches, `*` matches any version, and the header can list several tags. | I |
+| PL-24 | A track-list write without `If-Match` answers `428 Precondition Required`. | D+I |
+| PL-25 | `If-Match` uses strong comparison (RFC 9110). A weak tag (`W/"1"`) never matches, `*` matches any version, and the header can list several tags. | D+I |
 | PL-26 | Clients compare versions and don't compute them. One request can raise the version by more than one, and the API reads the version back after a write. | D+I |
 | PL-27 | A versioned update that changes 0 rows answers `404` if the row doesn't exist or isn't the caller's, and `412` otherwise. | D+I |
+
+### Visibility and limits (web UI)
+
+| ID | Requirement | Source |
+|---|---|---|
+| PL-28 | **(UI, G-10, G-11)** Visibility follows favorites: a playlist is `public` while at least one user (its owner or anyone else) has it as a favorite, and `private` otherwise. Database triggers keep it right (DB-03); no client can set it. | D+I |
+| PL-29 | The owner can't make a playlist private while others have it as a favorite; only deleting it does, which removes it from everyone's favorites (D-13). | D+I |
+| PL-30 | **(UI, G-03)** At most **20 tracks** per playlist (trigger `playlist_track_limit`, DB-04): adding past it answers `422 playlist_full` and nothing is added; the error says how many still fit (`details` on `track_ids`). `POST /playlists` and `/copy` with more than 20 answer the same. Playlists that were over the limit before it existed (all 20 of the seed's) keep their entries but take no more. | D+I |
+| PL-31 | **(UI, G-04)** At most **20 owned playlists** per user (trigger `playlist_owner_limit`, DB-05): `POST /playlists` and `/copy` answer `422 playlist_limit_reached`. Collaborations don't count. | D+I |
+| PL-32 | **(UI, G-06)** `GET /playlists/random?limit=&exclude=` returns random public playlists (limit 1 to 100, default 12): owned by other users and not the caller's favorites, or any public ones without a token. Not paged, no `total` (DB-07). | D+I |
 
 ## 7. Playlist tracks
 
@@ -210,7 +226,7 @@ Every requirement found in the two sources below, in one list. Each requirement 
 | PLT-05 | `POST /playlists/{id}/tracks` appends by default. With `position` (1-based), it inserts there and pushes the following entries down. It answers `201` with `added`, `version` and a new `ETag`. | D+I |
 | PLT-06 | When appending, the position is filled in by a database trigger. | D+I |
 | PLT-07 | Adding: `403` when the caller isn't the owner or an editor, `412` for a stale version, `422` for an unknown track. | D+I |
-| PLT-08 | Add limits: `track_ids` 1 to 500 entries, all positive. | I |
+| PLT-08 | Add limits: `track_ids` 1 to 20 entries, all positive; `position` from 1 to one past the last entry (`422 invalid_position` otherwise). | D+I |
 | PLT-09 | `POST /playlists/{id}/tracks/move` with `{ "from", "to" }` moves one entry, shifts the entries between, and answers `200` with the new version. It runs as a single statement. | D+I |
 | PLT-10 | `DELETE /playlists/{id}/tracks/{position}` removes one entry, moves the following entries up one place, and answers `200 { "removed": { "position", "track_id" }, "version" }`. | D+I |
 | PLT-11 | `DELETE /playlists/{id}/tracks?track_id=` removes every occurrence of a track, renumbers all positions, and answers `200 { "removed": <count>, "version" }`. | D+I |
@@ -249,12 +265,15 @@ Every requirement found in the two sources below, in one list. Each requirement 
 | FOL-01 | `PUT` / `DELETE /me/following/playlists/{id}` follows or unfollows a playlist (`playlist_follow`). | D+I |
 | FOL-02 | `PUT` / `DELETE /me/following/artists/{slug}` follows or unfollows an artist (`artist_follow`). | D+I |
 | FOL-03 | `PUT` / `DELETE /me/following/users/{username}` follows or unfollows a user (`user_follow`). | D+I |
-| FOL-04 | Follow and unfollow are idempotent and answer `204`. | D+I |
+| FOL-04 | Follow and unfollow are idempotent. Artist and user follows answer `204`; playlist follows answer `200` with the playlist's new state (FOL-11). | D+I |
 | FOL-05 | Follower counts (`playlist.follower_count`, `artist.follower_count`, `app_user.follower_count` and `following_count`) are updated by triggers. The API never writes them. | D+I |
 | FOL-06 | Following yourself answers `422` (`cannot_follow_self`). | D+I |
 | FOL-07 | Following a playlist the caller can't view answers `404`. | D+I |
 | FOL-08 | `GET /me/following/artists` and `GET /me/following/playlists` list what the caller follows. | D+I |
 | FOL-09 | `GET /playlists/{id}/followers` lists who follows a playlist, with the same visibility rules as the playlist. | D+I |
+| FOL-10 | **(UI, G-01, G-01b)** A playlist follow is the UI's **favorite**. A user has at most **5** (trigger `playlist_follow_limit`, DB-01): a sixth answers `422 favorite_limit_reached`. Users can favorite their own playlists, even private ones (DB-02), and other people's public ones. | D+I |
+| FOL-11 | `PUT` and `DELETE /me/following/playlists/{id}` answer `200 { playlist_id, is_favorite, visibility, follower_count, my_favorite_count }`. `PUT` with `{ "replaces": <id> }` swaps out one favorite in one transaction and adds `replaced` with that playlist's new state; `404` if `replaces` isn't a favorite. Unfavoriting works even if the caller can no longer view the playlist. | D+I |
+| FOL-12 | `GET /me/following/playlists` accepts `?sort=name` (A–Z, accent-insensitive) or `followed_at` (default); `422 invalid_sort` otherwise. | D+I |
 
 ## 11. Catalog
 
@@ -279,6 +298,9 @@ The catalog endpoints are read-only and public. Most are a single query against 
 | CAT-15 | `GET /genres/{id}/albums` lists the albums in the genre and its subgenres (a recursive CTE). `?primary_only=true` matches only albums whose primary genre is in the tree. | D+I |
 | CAT-16 | `GET /labels/{slug}` returns the label with its albums (`album_summary WHERE label_id = :id`). | D+I |
 | CAT-17 | `is_followed_by_me` and `is_saved_by_me` are only sent with a token. | D+I |
+| CAT-18 | **(UI, G-12)** `GET /tracks?q=` searches songs by track name, artist name or album title (accent-insensitive) through `search_tracks` over the materialized view `track_search` (DB-08). It returns full track cards with `score`, ranked by score then name, paged with `total`, and `is_liked` with a token. `q` needs at least 2 characters after trimming (`422 query_too_short`) and at most 100. | D+I |
+| CAT-19 | **(UI, G-05)** `GET /tracks/random?limit=&exclude=` returns random tracks as full track cards (limit 1 to 100, default 20; `exclude` lists IDs already on screen). Not paged, no `total` (DB-06). | D+I |
+| CAT-20 | `/admin` writes that change what song search matches (renaming an artist, adding tracks) refresh `track_search` afterwards. | I |
 
 ## 12. Search
 
@@ -302,8 +324,8 @@ The catalog endpoints are read-only and public. Most are a single query against 
 
 | ID | Requirement | Source |
 |---|---|---|
-| ADM-01 | Catalog writes need a role: `curator` or higher in the implementation. | D+I |
-| ADM-02 | An alternative to these endpoints is loading catalog data with SQL, as the seed does. | D |
+| ADM-01 | Catalog writes need the account role `curator` or higher. | D+I |
+| ADM-02 | An alternative to these endpoints is loading catalog data with SQL, as the seed does. | D+I |
 | ADM-03 | `POST /admin/artists` creates an artist. The slug is generated from the name when it is omitted. | D+I |
 | ADM-04 | `PATCH /admin/artists/{id}` edits an artist. The slug doesn't follow name changes: send `slug` to change it, or `null` to regenerate it from the name. | D+I |
 | ADM-05 | `POST /admin/albums` creates an album with its artists (and genres) in **one transaction**, because the database checks at commit that an album lists its artists and has exactly one primary genre. | D+I |
@@ -321,18 +343,18 @@ The catalog endpoints are read-only and public. Most are a single query against 
 
 | ID | Requirement | Source |
 |---|---|---|
-| ADMU-01 | `PUT /admin/users/{username}/role` with `{ "role": "listener\|curator\|admin" }` sets an account's role and answers `{ user_id, username, role }`. Admins only. | I |
-| ADMU-02 | Admins can't change their own role (`422 cannot_change_own_role`). | I |
-| ADMU-03 | `PUT /admin/users/{username}/password` sets an account's password (8 to 72 characters), signs it out everywhere, and answers `204`. Admins only. | I |
-| ADMU-04 | Setting a password lets an account without one (such as a seed user) log in, so the design's examples can be tried as that user. | I |
-| ADMU-05 | An unknown username answers `404`. | I |
+| ADMU-01 | `PUT /admin/users/{username}/role` with `{ "role": "listener\|curator\|admin" }` sets an account's role and answers `{ user_id, username, role }`. Admins only. | D+I |
+| ADMU-02 | Admins can't change their own role (`422 cannot_change_own_role`). | D+I |
+| ADMU-03 | `PUT /admin/users/{username}/password` sets an account's password (8 to 72 characters), signs it out everywhere, and answers `204`. Admins only. | D+I |
+| ADMU-04 | Setting a password lets an account without one log in. | D+I |
+| ADMU-05 | An unknown username answers `404`. | D+I |
 
 ## 16. Errors
 
 | ID | Requirement | Source |
 |---|---|---|
 | ERR-01 | Every error uses one envelope: `{ "error": { "code": "…", "message": "…" } }`. | D+I |
-| ERR-02 | Validation errors also carry `details`: a list of `{ "field", "message" }`, with fields named as in the JSON. | I |
+| ERR-02 | Validation errors also carry `details`: a list of `{ "field", "message" }`, with fields named as in the JSON. | D+I |
 | ERR-03 | The API translates database errors by SQLSTATE instead of repeating the database's checks. | D+I |
 | ERR-04 | `23505` unique_violation → `409 Conflict`. | D+I |
 | ERR-05 | `23503` foreign_key_violation → `422` for a value in the body, `404` for a value in the URL. | D+I |
@@ -345,7 +367,7 @@ The catalog endpoints are read-only and public. Most are a single query against 
 | ERR-12 | An unknown constraint falls back on its SQLSTATE: `conflict`, `invalid_reference`, `constraint_violation`, `missing_value` (`23502`), `value_too_long` (`22001`), `value_out_of_range` (`22003`), `invalid_date` (`22007`/`22008`), `invalid_value` (`22P02`). | I |
 | ERR-13 | Any other database error is a server error, not the client's fault. | I |
 | ERR-14 | Generic codes by status: `bad_request` 400, `unauthorized` / `invalid_token` 401, `forbidden` 403, `not_found` 404, `method_not_allowed` 405, `not_acceptable` 406, `conflict` 409, `precondition_failed` 412, `payload_too_large` 413, `unsupported_media_type` 415, `validation_failed` 422, `precondition_required` 428, `too_many_requests` 429, `internal_error` 500, `service_unavailable` 503. | I |
-| ERR-15 | Unknown endpoints, unsupported versions, wrong methods, wrong media types, and malformed or invalid bodies all answer with the envelope. Security errors (`401`, `403`) use it too. | I |
+| ERR-15 | Unknown endpoints, unsupported versions, wrong methods, wrong media types, and malformed or invalid bodies all answer with the envelope. Security errors (`401`, `403`) use it too. | D+I |
 | ERR-16 | Spring's Problem Details and the whitelabel error page are off, so the envelope is the only error format. | I |
 
 ## 17. Database integration
@@ -353,22 +375,22 @@ The catalog endpoints are read-only and public. Most are a single query against 
 | ID | Requirement | Source |
 |---|---|---|
 | DB-01 | The database model drives the design. Every endpoint names the table, view or function it reads or writes. | D+I |
-| DB-02 | The database is the PostgreSQL of [db-postgresql-music](https://github.com/oggmont/db-postgresql-music), running in Docker as `music-db-postgres`. | I |
+| DB-02 | The database is the PostgreSQL of [db-postgresql-runlist](https://github.com/oggmont/db-postgresql-runlist): in dev, Docker container `music-db-postgres` (compose project `music-db`, database `music_db`); in prod, the GCP VM `runlist-db`. | I |
 | DB-03 | The database enforces the rules (uniqueness, foreign keys, checks, role checks, deferred integrity rules). The API doesn't re-implement them. | D+I |
 | DB-04 | Reads use the views `track_detail`, `album_summary`, `artist_summary` and `playlist_summary`, and the functions `playlist_can_view`, `playlist_can_edit` and `search_catalog`. | D+I |
 | DB-05 | Triggers maintain derived data: follower and following counts, `updated_at`, playlist positions on append, playlist versions, slugs, and `track.composer`. The API never writes or recomputes them. | D+I |
-| DB-06 | The API never changes the `public` schema. Schema and seed changes belong in db-postgresql-music. | I |
+| DB-06 | The API never changes the `public` schema. Schema and seed changes belong in db-postgresql-runlist. | I |
 | DB-07 | The API owns an `auth` schema: `auth.role`, `auth.user_account` (role, password hash, `password_changed_at`) and `auth.refresh_token` (family, hash, issue, expiry, used and revoked times). | I |
 | DB-08 | `auth` rows reference `app_user` with `ON DELETE CASCADE`. | I |
-| DB-09 | Flyway manages only the `auth` schema (`baseline-on-migrate`, baseline version 1). On a database loaded by db-postgresql-music's init scripts, `V1` is recorded as the baseline instead of run. | I |
-| DB-10 | The `auth` DDL exists in two places with identical content: `V1__auth_schema.sql` here and the end of `db/init/01_schema.sql` in db-postgresql-music. A change is a new `V2__…` migration here plus the same change there. Applied migrations are never edited. | I |
+| DB-09 | Flyway manages only the `auth` schema (`baseline-on-migrate`, baseline version 1). On a database loaded by db-postgresql-runlist's init scripts, `V1` is recorded as the baseline instead of run. | I |
+| DB-10 | The `auth` DDL exists in two places with identical content: `V1__auth_schema.sql` here and the end of `db/init/01_schema.sql` in db-postgresql-runlist. A change is a new `V2__…` migration here plus the same change there. Applied migrations are never edited. | I |
 | DB-11 | `spring.sql.init.mode=never`: the schema never comes from `schema.sql`. | I |
 | DB-12 | Data access is `JdbcClient` with explicit SQL and row mappers. No JPA. | I |
 | DB-13 | List queries pick the page from base tables first, then join the heavy views. | I |
 | DB-14 | Nullable parameters are bound with an explicit SQL type, and arrays are passed as `int[]` / `String[]` with `CAST(:x AS integer[])`. | I |
 | DB-15 | The connection pool is Hikari (`music-db`), with 10 connections by default (`DB_POOL_SIZE`), a 5000 ms connection timeout, and `ApplicationName=api-spring-music`. | I |
 | DB-16 | The live database is backed up before risky changes (`pg_dump -Fc`). Changes are tested on a throwaway database first. | I |
-| DB-17 | Examples in the design use the real seed data (for example *Road Trip*, playlist 20, and *Abbey Road*, album 359), so they can be checked with `make psql`. | D |
+| DB-17 | Examples in the design are illustrative: their users, playlists and IDs (*Road Trip*, playlist 20; *Abbey Road*, album 359) come from an earlier seed. The current seed is oscargm's Spotify library and its catalog; catalog rows are looked up by slug. | D |
 
 ## 18. Security
 
@@ -399,7 +421,7 @@ Configuration comes from environment variables (12-factor), normally in `.env`. 
 | CFG-11 | `APP_CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:5173` | I |
 | CFG-12 | `APP_API_DOCS_ENABLED` | `true` | I |
 | CFG-13 | `JAVA_OPTS` | empty | I |
-| CFG-14 | `MUSIC_DB_INIT_DIR` (tests) | `../db-postgresql-music/db/init` | I |
+| CFG-14 | `MUSIC_DB_INIT_DIR` (tests) | `../db-postgresql-music/db/init`, the database repo's old folder name. Locally, set it to `../db-postgresql-runlist/db/init`; CI sets it to its own checkout. | I |
 | CFG-15 | `.env.example` is the committed template, and `make env` creates `.env` from it with a random `APP_JWT_SECRET`. | – | I |
 
 ## 20. Deployment and operations
@@ -418,7 +440,9 @@ Configuration comes from environment variables (12-factor), normally in `.env`. 
 | OPS-10 | Spring MVC runs on virtual threads. | I |
 | OPS-11 | Actuator exposes `health`, `info` and `metrics`. Liveness and readiness probes are on. Health details are shown to admins only, and `/actuator/info` includes Java, OS and build information. | I |
 | OPS-12 | Make targets: `help`, `env`, `up`, `down`, `logs`, `restart`, `ps`, `build`, `test`, `verify`, `run` and `run-testdb` (a local run on a throwaway Testcontainers database). | I |
-| OPS-13 | After `make reset` in db-postgresql-music, the API is restarted so it sets the super user's password again. | I |
+| OPS-13 | After `make reset` in db-postgresql-runlist, the API is restarted so it sets the super user's password again. | I |
+| OPS-15 | Environments: **dev** is the local Docker stack (API on port 8081); **prod** is GCP project `runlist-514701` (free tier), with the API on Cloud Run, internal only. | I |
+| OPS-16 | CI/CD (GitHub Actions): every push and pull request runs the unit and integration tests; a push to `main` builds the image and deploys it to prod. Only the unit tests gate the deploy for now (TST-04). Pushes that change only Markdown files don't deploy. | I |
 | OPS-14 | The Docker build context contains only the Maven wrapper, `pom.xml` and `src/` (see `.dockerignore`). | I |
 
 ## 21. API documentation
@@ -437,9 +461,9 @@ Configuration comes from environment variables (12-factor), normally in `.env`. 
 | ID | Requirement | Source |
 |---|---|---|
 | TST-01 | Unit tests are `*Test` (Surefire, `./mvnw test`), and integration tests are `*IT` (Failsafe, `./mvnw verify`). | I |
-| TST-02 | Integration tests run against a throwaway PostgreSQL 17 (Testcontainers) loaded with the real schema and seed from `../db-postgresql-music/db/init`, through MockMvc with security on. They need Docker. | I |
-| TST-03 | Tests create their own users and playlists. They don't assert absolute counts that another test could change, and never modify seed data that other tests read (Abbey Road 359, Road Trip 20). | I |
-| TST-04 | There are 68 tests (14 unit, 54 integration), and they all pass. | I |
+| TST-02 | Integration tests run against a throwaway PostgreSQL 17 (Testcontainers) loaded with the real schema and seed from db-postgresql-runlist's `db/init` (CFG-14), through MockMvc with security on. They need Docker. | I |
+| TST-03 | Tests create their own users and playlists. They don't assert absolute counts that another test could change, and never modify seed data that other tests read. | I |
+| TST-04 | There are 80 tests (14 unit, 66 integration). The unit tests pass. Many integration tests (35 of 66 on 2026-11-14) still assume the earlier seed (Abbey Road = album 359, *Road Trip* = playlist 20, oscargm = user 8) and fail against the Spotify seed, so CI runs them without gating the deploy. [API-Test-Design.md](API-Test-Design.md) designs tests that don't depend on seed IDs. | I |
 | TST-05 | The tests cover the scenarios below. | I |
 
 **Covered scenarios**
@@ -468,34 +492,23 @@ Configuration comes from environment variables (12-factor), normally in `.env`. 
 | TECH-10 | Null-safety: every package is `@NullMarked` (JSpecify), and nullable values are marked `@Nullable`. | I |
 | TECH-11 | A `Clock` bean (UTC) provides the time, so token lifetimes can be tested with a fixed clock. | I |
 | TECH-12 | The build adds build information for `/actuator/info` (with no build time, since builds are reproducible) and runs the configuration processor. | I |
-| TECH-13 | Changes aren't committed or pushed unless the user asks. | I |
+| TECH-13 | Claude never stages, commits or pushes; the user does. | I |
 
 ## 24. Design vs. implementation
 
-Where the implementation departs from, or adds to, API-Design.md:
+Where the implementation still departs from API-Design.md. Earlier rows (the token issuer, sign-up without a token, roles, `If-Match`, share-link entries, the error `details`, the extra endpoints, the 20-track limit) were closed on 2026-12-01: the design now describes what's implemented, and the 20-track limit is deployed.
 
-| Topic | API-Design.md | api-spring-music |
+| Topic | API-Design.md | restapi-spring-runlist |
 |---|---|---|
-| Token issuer | An external login provider. | The API issues its own JWTs and refresh tokens (`/auth/login`, `/auth/refresh`, `/auth/logout`). |
-| Sign-up | `POST /users` with a token; `sub` becomes `auth_subject`. | `POST /users` without a token, with a `password`. |
-| Passwords | The database never sees passwords. | bcrypt hashes in the API-owned `auth` schema; `public` still has none. |
-| Roles | Not in the schema yet; something like `app_user.role` is suggested. | `listener` < `curator` < `admin` in `auth.user_account`, read on every request. |
-| Catalog administration | Needs "an admin role". | Needs `curator` or higher. |
-| Share-link entries | Only the playlist's details can be read by share link. | Adds `GET /playlists/shared/{share_token}/tracks`. |
-| Missing `If-Match` | Writes "should send" it. | Track-list writes answer `428` without it. Playlist `PATCH` and `DELETE` check it only when it is sent. |
-| Library cursor | `?before=<saved_at>`. | Adds `before_id` to break ties. |
-| Error body | `code` and `message`. | Adds `details` (`field`, `message`) for validation errors. |
-| New endpoints | – | `PUT /me/password`, `PUT /admin/users/{username}/role`, `PUT /admin/users/{username}/password`. |
-| `GET /me` | Profile plus `email`. | Also `role`. |
-| Tracks per playlist | **20** per playlist and per request (G-03, DB-04; changed 2026-11-11). | **100** until the change is committed and deployed. It's made, uncommitted, in `PlaylistLimits.MAX_TRACKS`, the `playlist_track_limit` message in `DatabaseErrors` and the database trigger. Remove this row once it's deployed. |
-| Database | Read only through its tables, views and functions. | Also an `auth` schema and the `oscargm` row, so db-postgresql-music's `make verify` reports 8 rows in `app_user` instead of 7. |
+| Short password at sign-up | `422 weak_password` | `422 validation_failed` with `details` on `password`: the request's own validation (8 to 72 characters) runs before the password policy, so `weak_password` is only returned by `PUT /me/password` and `PUT /admin/users/{username}/password`. |
 
 ## 25. Open items
 
 | ID | Item | Source |
 |---|---|---|
-| OPEN-01 | **Admin role.** The design marks the role model as missing from the schema. The implementation solved it in the `auth` schema; the design should be updated to match. | D / I |
+| OPEN-01 | ~~**Admin role.**~~ Closed 2026-12-01: API-Design.md now describes the roles (`listener`, `curator`, `admin`) the implementation keeps in the `auth` schema. | D+I |
 | OPEN-02 | **Username renames.** Usernames are permanent because they appear in URLs. Allowing renames would also need redirects. | D+I |
-| OPEN-03 | **Missing design files.** API-Design.md links to `data-model.md`, `music-db-schema.jpg` and `../db/queries/examples.sql`, which live in db-postgresql-music, not in this repository. | D |
-| OPEN-04 | **Weak super-user password.** The current super-user password is short and logs a warning at startup. Change it with `PUT /me/password` before the API is exposed beyond this machine. | I |
-| OPEN-05 | **Production hardening.** HTTPS, rate limiting on `/auth/*`, a least-privilege database role and the real CORS origin are not set up yet (SEC-05). | I |
+| OPEN-03 | ~~**Missing design files.**~~ Closed 2026-12-01: API-Design.md links to `data-model.md`, `music-db-schema.jpg` and `examples.sql` in db-postgresql-runlist on GitHub. | D |
+| OPEN-04 | **Weak super-user password in dev.** The local super-user password is short and logs a warning at startup. In prod it's generated by the GCP setup and kept in Secret Manager (`runlist-admin-password`). | I |
+| OPEN-05 | **Production hardening.** Done in prod (GCP): HTTPS, the API reachable only through the UI's proxy (internal ingress, so no CORS), rate limiting in the UI's nginx, secrets in Secret Manager. Still open: the API connects as the database superuser (`music`), because it refreshes the `track_search` materialized view; the rate limit is per instance; no Content-Security-Policy. See db-postgresql-runlist's `deploy/gcp/README.md`. | I |
+| OPEN-06 | **Integration tests and the seed** (TST-04). Many API integration tests assume the earlier seed's IDs and fail against the Spotify seed. They need rewriting to create or look up their own data (as [API-Test-Design.md](API-Test-Design.md) does), and then they can gate the deploy again. | I |

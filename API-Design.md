@@ -1,6 +1,8 @@
 # API Design
 
-A REST API for the music-db playlist platform, designed around the current database model ([data-model.md](data-model.md), [music-db-schema.jpg](music-db-schema.jpg)). Each endpoint lists what it reads or writes in the database. The examples use the real seed data, so you can try them with `make psql`.
+A REST API for **Runlist**, the music-db playlist platform, designed around the database model ([data-model.md](https://github.com/oggmont/db-postgresql-runlist/blob/main/docs/data-model.md), [music-db-schema.jpg](https://github.com/oggmont/db-postgresql-runlist/blob/main/docs/music-db-schema.jpg)). Each endpoint lists what it reads or writes in the database. It's implemented in [restapi-spring-runlist](https://github.com/oggmont/restapi-spring-runlist); where the two still differ, see [REQUIREMENTS.md §24](REQUIREMENTS.md#24-design-vs-implementation).
+
+**Examples are illustrative.** The users and playlists in them (ana.garcia, ben.carter, kenji.watanabe, *Road Trip* = playlist 20…) and their IDs come from an earlier seed. Today's seed is one listener's Spotify library: `oscargm` with 20 private playlists, and the catalog behind it ([About the data](https://github.com/oggmont/db-postgresql-runlist/blob/main/docs/data-model.md#about-the-data)). The Beatles, Pink Floyd, José José and Daft Punk are in it, but their IDs differ from the examples: look them up by slug.
 
 **Contents**
 
@@ -19,7 +21,7 @@ A REST API for the music-db playlist platform, designed around the current datab
 - [Catalog](#catalog)
 - [Search](#search)
 - [Reference data](#reference-data)
-- [Catalog administration](#catalog-administration)
+- [Catalog administration](#catalog-administration) and [account administration](#account-administration)
 - [Mapping database errors to HTTP](#mapping-database-errors-to-http)
 
 ---
@@ -79,7 +81,9 @@ List endpoints accept `?limit=` (default 20, max 100) and `?offset=`, and return
 { "items": [ ... ], "limit": 20, "offset": 0, "total": 193 }
 ```
 
-Long lists that change often (playlist entries, a user's library) also accept a keyset cursor (`?after_position=` or `?before=<saved_at>`), which stays stable while items are added.
+Long lists that change often (playlist entries, a user's library) also accept a keyset cursor (`?after_position=` or `?before=<saved_at>`, with `?before_id=` to break ties between items saved at the same instant), which stays stable while items are added.
+
+`limit` is 1 to 100 and `offset` at least 0; other values answer `422`. A value of the wrong type (`?limit=abc`) answers `400`.
 
 ### Playlist versions (concurrent edits)
 
@@ -94,6 +98,8 @@ Every write to a playlist or its tracks should send `If-Match: "<version>"`:
 
 - If the version is still current, the write goes ahead, and the response carries the new `ETag`.
 - If not, the API answers `412 Precondition Failed`, and the client reloads.
+- **Track-list writes** (add, move, remove) **require** it: without `If-Match` they answer `428 Precondition Required`. `PATCH` and `DELETE /playlists/{id}` check it only when it's sent.
+- Comparison is strong (RFC 9110): a weak tag (`W/"1"`) never matches, `*` matches any version, and the header can list several tags.
 
 Compare versions; don't compute them. One request can raise the version by more than one (for example, removing a track and closing the gap is two writes).
 
@@ -107,6 +113,8 @@ Compare versions; don't compute them. One request can raise the version by more 
   }
 }
 ```
+
+Validation errors (`422 validation_failed`) also carry `details`, a list of `{ "field", "message" }` with fields named as in the JSON. A malformed body, or a path or query value of the wrong type, answers `400 bad_request`. Every error, including `401`, `403`, unknown routes (`404`), wrong methods (`405`) and media types (`415`), uses this envelope.
 
 The database enforces most rules itself. See [Mapping database errors to HTTP](#mapping-database-errors-to-http) for how its errors become status codes.
 
@@ -139,6 +147,7 @@ The database enforces most rules itself. See [Mapping database errors to HTTP](#
 | `GET` | `/me` | The caller's profile | ✓ |
 | `PATCH` | `/me` | Edit display name, bio, avatar, country | ✓ |
 | `DELETE` | `/me` | Delete the account and everything it owns | ✓ |
+| `PUT` | `/me/password` | Change the caller's password; ends their other sessions | ✓ |
 | `GET` | `/me/playlists` | Playlists the caller owns or collaborates on. **(UI)** `?role=`, `?sort=`, `?contains_track=` | ✓ |
 | `GET` | `/me/feed` | Recent additions to playlists the caller follows or edits | ✓ |
 | **Users** | | | |
@@ -154,6 +163,7 @@ The database enforces most rules itself. See [Mapping database errors to HTTP](#
 | `GET` | `/playlists/random` | **(UI)** Random public playlists by other users | – / ✓ |
 | `DELETE` | `/playlists/{id}` | Delete a playlist | owner |
 | `GET` | `/playlists/shared/{share_token}` | Open a playlist by its share link | – |
+| `GET` | `/playlists/shared/{share_token}/tracks` | Its entries, by share link | – |
 | `POST` | `/playlists/{id}/share-token` | Make a new share link (the old one stops working) | owner |
 | `POST` | `/playlists/{id}/copy` | Copy a playlist into the caller's account | ✓ |
 | **Playlist tracks** | | | |
@@ -201,14 +211,23 @@ The database enforces most rules itself. See [Mapping database errors to HTTP](#
 | **Search and reference** | | | |
 | `GET` | `/search?q=` | One search box across everything | – |
 | `GET` | `/reference/{name}` | Allowed values (countries, visibilities, roles…) | – |
+| **Administration** | | | |
+| `POST` / `PATCH` | `/admin/artists`, `/admin/artists/{id}` | Create or edit an artist | curator |
+| `POST` | `/admin/albums`, `/admin/albums/{id}/tracks` | Create an album with its artists and genres; add tracks | curator |
+| `PUT` | `/admin/albums/{id}/genres` | Set an album's genres | curator |
+| `POST` | `/admin/songs/{id}/credits` | Add songwriting credits | curator |
+| `PUT` | `/admin/users/{username}/role` | Set an account's role | admin |
+| `PUT` | `/admin/users/{username}/password` | Set an account's password | admin |
 
-"– / ✓" means it works without a token for public playlists, and needs one (and access) otherwise.
+"– / ✓" means it works without a token for public playlists, and needs one (and access) otherwise. **curator** and **admin** are account roles (see [Roles](#roles)); `admin` includes `curator`.
+
+A token that is sent is always checked, also on public endpoints: a bad or expired one answers `401`.
 
 ---
 
 ## Authentication (`/auth`)
 
-Added for the web UI (decision D-01). The API is its own login provider. These endpoints follow the `api-spring-music` implementation (REQUIREMENTS.md AUTH-06 to AUTH-23).
+Added for the web UI (decision D-01). The API is its own login provider. These endpoints follow the restapi-spring-runlist implementation (REQUIREMENTS.md AUTH-06 to AUTH-23).
 
 ### `POST /auth/login`
 
@@ -344,11 +363,11 @@ Same shape as above, plus `email`, which is only ever shown to its owner, and tw
   "owned_playlist_count": 9, "favorite_count": 3 }
 ```
 
-`owned_playlist_count` is `count(*) FROM playlist WHERE owner_id = :me` (limit 20). `favorite_count` is `count(*) FROM playlist_follow WHERE user_id = :me` (limit 5).
+`owned_playlist_count` is `count(*) FROM playlist WHERE owner_id = :me` (limit 20). `favorite_count` is `count(*) FROM playlist_follow WHERE user_id = :me` (limit 5). `GET /me` also returns the caller's account `role` (`listener`, `curator` or `admin`; see [Roles](#roles)).
 
 ### `PATCH /me`
 
-Send only the fields that change: `display_name`, `bio`, `avatar_url`, `country_code`. Usernames are permanent, because they appear in URLs. If you allow renames, add redirects.
+Send only the fields that change: `display_name`, `bio`, `avatar_url`, `country_code`. `null` clears `bio`, `avatar_url` and `country_code`; `display_name` can't be cleared or blank. Usernames are permanent, because they appear in URLs: sending `username` answers `422 username_immutable`. If you allow renames, add redirects.
 
 ```http
 PATCH /api/v1/me
@@ -360,6 +379,15 @@ PATCH /api/v1/me
 ### `DELETE /me`
 
 `204 No Content`. One `DELETE FROM app_user` takes the caller's owned playlists, collaborations, library and follows with it (`ON DELETE CASCADE`). Everyone's follower counts are corrected by triggers. Tracks the user added to other people's playlists stay, with `added_by = NULL`.
+
+### `PUT /me/password`
+
+```http
+PUT /api/v1/me/password
+{ "current_password": "••••••••", "new_password": "vinyl-mondays" }
+```
+
+`204 No Content`. The new password follows the sign-up rules (8 characters to 72 bytes). It signs out every session of the caller (their refresh tokens stop working); access tokens already issued last until they expire. A wrong `current_password` answers `422 wrong_password`.
 
 ### `GET /me/playlists`
 
@@ -414,7 +442,7 @@ GET /api/v1/me/playlists?role=owner&sort=name&contains_track=3668
 
 ### `GET /me/feed`
 
-The newest entries in playlists the caller follows or collaborates on. This is example 23 in [examples.sql](../db/queries/examples.sql), ordered by `playlist_track.added_at DESC`.
+The newest entries in playlists the caller follows or collaborates on, ordered by `playlist_track.added_at DESC`. Example 23 in [examples.sql](https://github.com/oggmont/db-postgresql-runlist/blob/main/db/queries/examples.sql) is the same query over the caller's own playlists.
 
 ---
 
@@ -598,7 +626,9 @@ GET /api/v1/playlists/shared/ebe6a5ca-2615-46a8-99c5-4b97add2d265
 → 200 OK  "Boleros para mamá" (playlist 22, unlisted, owner diego.ramos)
 ```
 
-The API should still refuse `private` playlists here: a share link only works while the playlist is `unlisted` or `public`.
+The API still refuses `private` playlists here: a share link only works while the playlist is `unlisted` or `public`. A malformed token also answers `404`.
+
+`GET /playlists/shared/{share_token}/tracks` returns the entries the same way as [`GET /playlists/{id}/tracks`](#get-playlistsidtracks), for someone who only has the link.
 
 ### `POST /playlists/{id}/share-token` — new share link
 
@@ -967,7 +997,7 @@ The database keeps the column right, so no client can get it wrong ([DB-03](DB-D
 - A trigger on `playlist_follow` sets `public` or `private` after every favorite or unfavorite, locking the playlist so simultaneous changes can't leave it wrong.
 - A guard on `playlist` makes every new playlist `private`, and refuses any other change of `visibility` (`playlist_visibility_derived` → `422 visibility_follows_favorites`). The API also refuses `visibility` in `POST` and `PATCH /playlists` before it reaches the database.
 - The visibility change doesn't touch `playlist.version`, which counts track-list changes only.
-- **Migration:** existing playlists get their visibility from their follows once. This also ends `unlisted` in the seed (for example *Boleros para mamá*, playlist 22).
+- **Migration:** existing playlists get their visibility from their follows once. This ended `unlisted` in the earlier seed (for example *Boleros para mamá*, playlist 22). Today's seed has no follows, so all its playlists are `private`.
 
 ### Limits
 
@@ -1161,7 +1191,7 @@ Each credit shows `credited_as` when it's set (Ringo Starr's songs show "Richard
 
 ### `GET /people/{id}`
 
-A person page: the person's details, the bands they were in (`artist_member`), the solo artist they are (`artist.person_id`), and their songwriting credits (`credit` → `song`). Examples 5 and 8 in [examples.sql](../db/queries/examples.sql).
+A person page: the person's details, the bands they were in (`artist_member`), the solo artist they are (`artist.person_id`), and their songwriting credits (`credit` → `song`). Examples 5 and 8 in [examples.sql](https://github.com/oggmont/db-postgresql-runlist/blob/main/db/queries/examples.sql).
 
 ### `GET /genres` and `GET /genres/{id}/albums`
 
@@ -1226,7 +1256,21 @@ These rarely change, so serve them with a long `Cache-Control`.
 
 ## Catalog administration
 
-Writes to the catalog (artists, albums, tracks, credits) need an **admin role, which the schema doesn't have yet**. `is_verified` marks editorial and artist accounts, not permissions. Before building these endpoints, add something like `app_user.role` (`listener`, `curator`, `admin`). Alternatively, load catalog data with SQL, the way the seed does.
+Writes to the catalog (artists, albums, tracks, credits) need the account role `curator` or higher. Loading catalog data with SQL, the way the seed does, remains the other way in.
+
+### Roles
+
+Every account has one role, kept in the API-owned `auth` schema (`auth.user_account.role`, see [DB-10](DB-Design.md#db-10-auth-schema-for-jwt-login-api-owned)), not in `public`. `is_verified` marks editorial and artist accounts and is not a permission.
+
+| Role | Can do | Who has it |
+|---|---|---|
+| `listener` | Everything under `/me`, playlists, library and follows | Every new account |
+| `curator` | Also `/admin/**` (catalog writes) | Set by an admin |
+| `admin` | Also `/admin/users/**` and the API's management endpoints | The super user (`oscargm` in the seed), set up from the API's configuration |
+
+The API reads the role from the database on every request, so a change applies at once; it never trusts the token's `role` claim. A caller without the role gets `403`.
+
+### Catalog endpoints
 
 | Method | Path | Notes |
 |---|---|---|
@@ -1253,6 +1297,21 @@ POST /api/v1/admin/albums
 
 If the artists or the primary genre are missing, the commit fails with `integrity_constraint_violation`, which the API returns as `422`.
 
+Creating an artist answers `201` with `Location: /api/v1/artists/{slug}`, and an album `201` with `Location: /api/v1/albums/{id}`. A slug or UPC that's taken answers `409` (`slug_taken`, `upc_taken`).
+
+---
+
+## Account administration
+
+Admins only.
+
+| Method | Path | Body | Answer |
+|---|---|---|---|
+| `PUT` | `/admin/users/{username}/role` | `{ "role": "listener" \| "curator" \| "admin" }` | `200 { user_id, username, role }`. An admin can't change their own role (`422 cannot_change_own_role`). |
+| `PUT` | `/admin/users/{username}/password` | `{ "password": "…" }` (8 characters to 72 bytes) | `204`. Signs the account out everywhere. It also lets an account without a password log in. |
+
+An unknown username answers `404`.
+
 ---
 
 ## Mapping database errors to HTTP
@@ -1265,7 +1324,7 @@ The database enforces the rules, so the API can translate its errors (by SQLSTAT
 | `23503` | foreign_key_violation | unknown track, album, user, country or lookup code | `422` (body) or `404` (URL) |
 | `23514` | check_violation | bad username format, following yourself, negative duration… | `422` |
 | `23514` | check_violation, constraint `playlist_follow_limit` | **(UI)** a sixth favorite | `422 favorite_limit_reached` |
-| `23514` | check_violation, constraint `playlist_track_limit` | **(UI)** a 101st track | `422 playlist_full` |
+| `23514` | check_violation, constraint `playlist_track_limit` | **(UI)** a 21st track | `422 playlist_full` |
 | `23514` | check_violation, constraint `playlist_owner_limit` | **(UI)** a 21st playlist | `422 playlist_limit_reached` |
 | – | request validation | **(UI)** `visibility` sent to `POST` or `PATCH /playlists` | `422 visibility_follows_favorites` |
 | `23514` | check_violation, constraint `playlist_visibility_derived` | **(UI)** a direct change of `visibility` (backstop for the check above) | `422 visibility_follows_favorites` |

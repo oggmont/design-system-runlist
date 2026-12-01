@@ -1,8 +1,8 @@
 # DB Design
 
-The database changes behind the web UI ([UI-Design.md](UI-Design.md)) and the API changes it needs ([API-Design.md](API-Design.md), sections marked **(UI)**). This file holds the SQL for each change, so the changes can be moved into the database project (`db-postgresql-music`) later and fitted to its structure. The API documents only behavior, and links here for the SQL.
+The database changes behind the web UI ([UI-Design.md](UI-Design.md)) and the API changes it needs ([API-Design.md](API-Design.md), sections marked **(UI)**). This file holds the SQL for each change; the API documents only behavior, and links here for the SQL.
 
-**Status:** proposal. Most of these changes are already in the database project (`db-postgresql-music`), with DB-04 at 100 tracks. DB-04's new limit of **20 tracks** (2026-11-11) is made in its working tree but not committed, and the running database still has 100 until `make reset`. Each change has an ID (**DB-xx**). The API spec, the UI spec and future migrations can refer to that ID.
+**Status (2026-12-01): implemented.** DB-00 to DB-10 are all in the database project, [db-postgresql-runlist](https://github.com/oggmont/db-postgresql-runlist) (`db/init/01_schema.sql`, folded into the schema rather than kept as migrations), including DB-04's limit of **20 tracks**, and dev and prod run them. Its [data-model.md](https://github.com/oggmont/db-postgresql-runlist/blob/main/docs/data-model.md) describes them as built. The SQL below is the design; where the two differ, the database project's schema is what runs. New changes start here as proposals with the next ID. Each change has an ID (**DB-xx**) that the API spec, the UI spec and the database project refer to.
 
 **Contents**
 
@@ -32,7 +32,7 @@ The database changes behind the web UI ([UI-Design.md](UI-Design.md)) and the AP
 1. **Check the assumptions first.** The SQL uses the table, column and view names that API-Design.md uses. The [Assumptions](#assumptions-about-the-current-schema) table lists the ones the API spec doesn't fully confirm. Check each against the database project's schema and data model (`data-model.md`) before moving anything.
 2. **One change, one migration.** Each DB-xx section is self-contained: its objects, its SQL, how to undo it, and how to check it. When the changes move to the database project, each becomes one migration file (or one section of its schema file), in the [order](#migration-order-and-rollback) given below.
 3. **Keep names.** Constraint and trigger names (`playlist_follow_limit`, `playlist_track_limit`…) are part of the contract: the API maps errors to HTTP by constraint name (see [Error mapping](#error-mapping)). Renaming one means changing the API's mapping too.
-4. **Then update the docs.** After a change moves, mark it as done here, and update the database project's `data-model.md` and `make verify` counts.
+4. **Then update the docs.** After a change moves, mark it as done here, and update the database project's `docs/data-model.md` and `make verify` counts.
 
 ---
 
@@ -56,7 +56,7 @@ The database changes behind the web UI ([UI-Design.md](UI-Design.md)) and the AP
 
 ## Assumptions about the current schema
 
-Names taken from API-Design.md. **Verify each one** against the database project before using the SQL.
+Names taken from API-Design.md. They were checked when DB-00 to DB-10 moved into the database project (DBO-01); check them again for any new change.
 
 | Object | Assumed | Used by | Source in API-Design.md |
 |---|---|---|---|
@@ -266,20 +266,8 @@ CREATE TRIGGER playlist_track_limit
 - **What it covers:** it runs per row, so a multi-row insert (`POST /playlists` with `track_ids`, `/copy`, adding several tracks) stops at the 21st row, and the whole statement rolls back. The API checks the count first so it can say how many still fit.
 - **Name order:** if the database already has a `BEFORE INSERT` trigger on `playlist_track` (the one that fills in `position` on append), the order doesn't matter: that one sets columns and this one only counts rows. PostgreSQL runs triggers of the same kind in name order.
 - **Moves and removals** never insert rows, so they're not affected.
-- **Existing data:** the trigger only checks inserts, so a playlist that already holds more than 20 tracks keeps them. Nothing more can be added to it, but its tracks can still be moved and removed. The seed has nine such playlists, all owned by `musicdb`. This query lists them: `SELECT playlist_id, count(*) FROM playlist_track GROUP BY 1 HAVING count(*) > 20;`
-
-  | Playlist | ID | Tracks |
-  |---|---|---|
-  | *Music* | 1 | 3289 |
-  | *90's Music* | 5 | 1477 |
-  | *The Beatles: Original Albums* | 19 | 193 |
-  | *Classical* | 12 | 75 |
-  | *Brazilian Music* | 11 | 39 |
-  | *Heavy Metal Classic* | 17 | 26 |
-  | *Classical 101 - Deep Cuts*, *- Next Steps*, *- The Basics* | 13, 14, 15 | 25 each |
-
-  They stay as they are, like the first three, which were already over 100. To make the seed obey the limit, trim them instead (DBO-07).
-- **Changed 2026-11-11 (100 → 20):** a database that already has the 100-track trigger only needs the `CREATE OR REPLACE FUNCTION` above: the trigger and its name stay the same. Also update the seed's list of playlists that are older than the limit (`02_data.sql`), the `make verify` rule (*at most 20 tracks per playlist, 9 sample playlists excepted*), and `data-model.md`. To undo this change, run the function again with 100.
+- **Existing data:** the trigger only checks inserts, so a playlist that already holds more than 20 tracks keeps them. Nothing more can be added to it, but its tracks can still be moved and removed. **All 20 seed playlists** (oscargm's Spotify playlists) are such playlists, from 25 to 267 tracks (*Run* is the longest, *Disclosure* the shortest). The seed turns the trigger off while it loads them (`02_data.sql`), and `make verify` excepts them (*at most 20 tracks per playlist, 20 Spotify playlists excepted*). This query lists them: `SELECT playlist_id, count(*) FROM playlist_track GROUP BY 1 HAVING count(*) > 20;` To make the seed obey the limit, trim them instead (DBO-07).
+- **Changed 2026-11-11 (100 → 20):** a database that already has the 100-track trigger only needs the `CREATE OR REPLACE FUNCTION` above: the trigger and its name stay the same. To undo this change, run the function again with 100.
 - **Undo:** drop the trigger and the function.
 
 ---
@@ -452,7 +440,7 @@ ORDER BY immutable_unaccent(lower(ps.name));              -- ?sort=name
 
 ## DB-10 Auth schema for JWT login (API-owned)
 
-Login uses **JWT** (UI decision D-11). This section is a **reference**: the `auth` schema belongs to the API (`api-spring-music`), which creates it with its own Flyway migrations, and the music schema (`public`) never holds passwords. It's listed here so the database project knows the schema exists and doesn't touch it.
+Login uses **JWT** (UI decision D-11). This section is a **reference**: the `auth` schema belongs to the API (restapi-spring-runlist), which creates it with its own Flyway migrations (the database project's `01_schema.sql` creates the same tables, so a fresh database has them), and the music schema (`public`) never holds passwords. It's listed here so the database project knows the schema exists and doesn't touch it.
 
 | What | Where | Notes |
 |---|---|---|
@@ -485,7 +473,7 @@ CREATE INDEX ON auth.refresh_token (family_id);
 CREATE INDEX ON auth.refresh_token (expires_at);
 ```
 
-For the database project: `make verify` counts `app_user` rows, and the API adds the super user (`oscargm`), which changes the count (REQUIREMENTS.md §24).
+The seed itself holds the super user: `oscargm` (user 1) in `app_user`, with role `admin` in `auth.user_account` and no password, which the API sets from its configuration. Accounts signed up through the API add rows to both tables, so `make verify`'s `app_user` count (1) only holds on a fresh database.
 
 ---
 
@@ -513,7 +501,7 @@ Run in this order. Each step is safe to run alone.
 |---|---|---|
 | 1 | DB-00 | Extensions and `immutable_unaccent`. |
 | 2 | DB-02 | Check only. Fix any self-check before going on. |
-| 3 | Data checks for DB-01, DB-04, DB-05 | The three "more than the limit" queries must return nothing, except the nine seed playlists listed in DB-04. |
+| 3 | Data checks for DB-01, DB-04, DB-05 | The three "more than the limit" queries must return nothing, except the seed playlists DB-04 describes. |
 | 4 | DB-01, DB-04, DB-05 | The three limit triggers. Independent of each other. |
 | 5 | DB-03 part 1 and 4 | New default, then migrate the data. |
 | 6 | DB-03 part 2 and 3 | The sync trigger, then the guard. The guard must come **after** the data migration. |
@@ -529,55 +517,74 @@ Run in this order. Each step is safe to run alone.
 
 ## Verification script
 
-Run after the migration, inside a transaction that's rolled back at the end. It uses seed users and playlists, so the IDs come from lookups. Each check shows the result to expect.
+Run inside a transaction that's rolled back at the end, so it leaves nothing behind (in dev: `make psql` in db-postgresql-runlist). It creates its own users and playlists, so it doesn't depend on the seed. Each check shows the result to expect.
 
 ```sql
 BEGIN;
 
--- Helpers
+-- Helpers: three throwaway users
+INSERT INTO app_user (username, display_name, email)
+VALUES ('verify_a', 'Verify A', 'verify_a@example.com'),
+       ('verify_b', 'Verify B', 'verify_b@example.com'),
+       ('verify_c', 'Verify C', 'verify_c@example.com');
 CREATE TEMP TABLE u AS SELECT username, user_id FROM app_user
-  WHERE username IN ('ana.garcia','ben.carter','kenji.watanabe');
+  WHERE username IN ('verify_a','verify_b','verify_c');
 
--- DB-05/DB-03: a new playlist is private, whatever the client sends
+-- DB-03: a new playlist is private, whatever the client sends
 INSERT INTO playlist (name, owner_id, visibility)
-VALUES ('Verify', (SELECT user_id FROM u WHERE username='ana.garcia'), 'public')
+VALUES ('Verify DB', (SELECT user_id FROM u WHERE username='verify_a'), 'public')
 RETURNING playlist_id, visibility;                                   -- expect: private
 
 -- DB-03: the owner favorites it → public
 INSERT INTO playlist_follow (user_id, playlist_id)
-SELECT user_id, (SELECT playlist_id FROM playlist WHERE name='Verify') FROM u WHERE username='ana.garcia';
-SELECT visibility FROM playlist WHERE name='Verify';                 -- expect: public
+SELECT user_id, (SELECT playlist_id FROM playlist WHERE name='Verify DB') FROM u WHERE username='verify_a';
+SELECT visibility FROM playlist WHERE name='Verify DB';              -- expect: public
 
--- D-10: ben favorites it, the owner unfavorites → still public
+-- D-10: verify_b favorites it, the owner unfavorites → still public
 INSERT INTO playlist_follow (user_id, playlist_id)
-SELECT user_id, (SELECT playlist_id FROM playlist WHERE name='Verify') FROM u WHERE username='ben.carter';
-DELETE FROM playlist_follow WHERE playlist_id = (SELECT playlist_id FROM playlist WHERE name='Verify')
-  AND user_id = (SELECT user_id FROM u WHERE username='ana.garcia');
-SELECT visibility FROM playlist WHERE name='Verify';                 -- expect: public
+SELECT user_id, (SELECT playlist_id FROM playlist WHERE name='Verify DB') FROM u WHERE username='verify_b';
+DELETE FROM playlist_follow WHERE playlist_id = (SELECT playlist_id FROM playlist WHERE name='Verify DB')
+  AND user_id = (SELECT user_id FROM u WHERE username='verify_a');
+SELECT visibility FROM playlist WHERE name='Verify DB';              -- expect: public
 
 -- BR-13: the last favorite goes → private
-DELETE FROM playlist_follow WHERE playlist_id = (SELECT playlist_id FROM playlist WHERE name='Verify');
-SELECT visibility FROM playlist WHERE name='Verify';                 -- expect: private
+DELETE FROM playlist_follow WHERE playlist_id = (SELECT playlist_id FROM playlist WHERE name='Verify DB');
+SELECT visibility FROM playlist WHERE name='Verify DB';              -- expect: private
 
 -- DB-03 guard: a direct change is refused
 SAVEPOINT s;
-UPDATE playlist SET visibility = 'public' WHERE name='Verify';       -- expect: ERROR, playlist_visibility_derived
+UPDATE playlist SET visibility = 'public' WHERE name='Verify DB';    -- expect: ERROR, playlist_visibility_derived
 ROLLBACK TO SAVEPOINT s;
 
 -- DB-04: the 21st track is refused
 SAVEPOINT s;
 INSERT INTO playlist_track (playlist_id, track_id)
-SELECT (SELECT playlist_id FROM playlist WHERE name='Verify'), track_id
+SELECT (SELECT playlist_id FROM playlist WHERE name='Verify DB'), track_id
 FROM track ORDER BY track_id LIMIT 21;                               -- expect: ERROR, playlist_track_limit
 ROLLBACK TO SAVEPOINT s;
 
--- DB-01: a sixth favorite is refused (uses 6 public playlists or the user's own)
--- … add 5 follows for kenji, then a sixth → expect: ERROR, playlist_follow_limit
+-- DB-01: a sixth favorite is refused (own playlists count, DB-02)
+INSERT INTO playlist (name, owner_id)
+SELECT 'Verify fav ' || n, (SELECT user_id FROM u WHERE username='verify_c') FROM generate_series(1, 6) n;
+INSERT INTO playlist_follow (user_id, playlist_id)
+SELECT owner_id, playlist_id FROM playlist WHERE name IN ('Verify fav 1','Verify fav 2','Verify fav 3','Verify fav 4','Verify fav 5');
+SAVEPOINT s;
+INSERT INTO playlist_follow (user_id, playlist_id)
+SELECT owner_id, playlist_id FROM playlist WHERE name = 'Verify fav 6';   -- expect: ERROR, playlist_follow_limit
+ROLLBACK TO SAVEPOINT s;
+
+-- DB-05: a 21st owned playlist is refused (verify_c owns 6)
+SAVEPOINT s;
+INSERT INTO playlist (name, owner_id)
+SELECT 'Verify own ' || n, (SELECT user_id FROM u WHERE username='verify_c')
+FROM generate_series(1, 15) n;                                       -- expect: ERROR, playlist_owner_limit
+ROLLBACK TO SAVEPOINT s;
 
 -- DB-06 / DB-07 / DB-08: functions answer
 SELECT count(*) FROM random_tracks(20);                              -- expect: 20 (or close, with gaps)
-SELECT count(*) FROM random_playlists((SELECT user_id FROM u WHERE username='ana.garcia'), 12);
-SELECT * FROM search_tracks('jose', 5);                               -- expect: José José tracks
+SELECT count(*) FROM random_playlists((SELECT user_id FROM u WHERE username='verify_b'), 12);
+                                                                     -- expect: up to 12, all public, none owned by verify_b
+SELECT * FROM search_tracks('jose', 5);                              -- expect: José José tracks
 SELECT DISTINCT total FROM search_tracks('daft punk', 20);           -- expect: the number of Daft Punk tracks
 
 -- Invariant: every playlist's visibility matches its favorites
@@ -596,10 +603,10 @@ The last query is also a good permanent check for the database project's `make v
 
 | ID | Item |
 |---|---|
-| DBO-01 | Verify every row in [Assumptions](#assumptions-about-the-current-schema), especially DB-02 and the `track_detail` column names. |
-| DBO-02 | Decide the file layout when moving to the database project: one migration per DB-xx, or folded into its schema files. Its naming and numbering apply. |
-| DBO-03 | Update the seed: insert playlists without a visibility (DB-03 sets it), and decide which seed follows to keep so the example playlists stay public. Today *Road Trip* (20) has follows and stays public. |
-| DBO-04 | Update `data-model.md` and the schema diagram with the new triggers, functions, view and indexes. |
+| DBO-01 | **Done** (when DB-00 to DB-10 moved into db-postgresql-runlist): verify every row in [Assumptions](#assumptions-about-the-current-schema), especially DB-02 and the `track_detail` column names. |
+| DBO-02 | **Done:** folded into `db/init/01_schema.sql` (the database project has no migrations; a reset reloads it). |
+| DBO-03 | **Done:** the seed inserts playlists without a visibility. It has no follows, so all 20 seed playlists are private until someone favorites one. |
+| DBO-04 | **Done** for `docs/data-model.md`. Check that the schema diagram (`docs/music-db-schema.jpg`) shows the `auth` schema and `track_search`. |
 | DBO-05 | `unlisted` and `share_token` stay unused until share links for private playlists exist (UI-Design.md, Future extensions). Keep the lookup value, or drop it then. |
-| DBO-07 | Seed playlists with more than 20 tracks (DB-04): kept for now, and closed to new tracks. If the seed should obey the limit, trim each one to its first 20 entries and remove the exception from `make verify`. |
+| DBO-07 | Seed playlists with more than 20 tracks (DB-04): all 20 of them, kept and closed to new tracks. If the seed should obey the limit, trim each one to its first 20 entries and remove the exception from `make verify`. |
 | DBO-06 | Duplicate tracks in a playlist (UI-Design.md Q-05): if they're forbidden, add `UNIQUE (playlist_id, track_id)` to `playlist_track`, after removing existing duplicates. |

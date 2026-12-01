@@ -1,6 +1,6 @@
-# design-music-system
+# design-system-runlist
 
-**System design** for the music-db playlist platform. The platform is built on a PostgreSQL music catalog (artists, albums, songs, tracks, people, genres, labels) and the social layer around it (users, playlists, collaborators, libraries, follows). This repository covers two layers on top of that database:
+**System design** for **Runlist**, the music-db playlist platform. The platform is built on a PostgreSQL music catalog (artists, albums, songs, tracks, people, genres, labels) and the social layer around it (users, playlists, collaborators, libraries, follows). This repository covers two layers on top of that database:
 
 1. **The REST API**: the HTTP interface to the database.
 2. **The web UI**: the app people use to collect songs into playlists, share them, and keep five favorites on their profile.
@@ -36,6 +36,7 @@ This repository holds design only, with no implementation. Each layer has one so
 ├── CLAUDE.md              guidance for Claude Code, including the rule for changes to the other repos
 ├── API-Design.md          API: the specification (source of truth)
 ├── REQUIREMENTS.md        API: every requirement from the design and the Spring implementation, with IDs
+├── API-Test-Design.md     API: test cases for every endpoint, for a Tavern or JUnit suite
 ├── DB-Design.md           DB: schema changes for the UI and API (triggers, functions, views, migration order)
 ├── UI-Design.md           UI: screens, rules, wireframes, API mapping and gaps (source of truth)
 └── ui/
@@ -49,7 +50,8 @@ This repository holds design only, with no implementation. Each layer has one so
 | File | Purpose |
 |---|---|
 | [API-Design.md](API-Design.md) | The complete API specification: conventions, every endpoint with request and response examples, the SQL behind each one, and how database errors map to HTTP. It includes the changes the web UI needs (favorites, visibility, limits, random picks, song search, login), marked **(UI)**. |
-| [REQUIREMENTS.md](REQUIREMENTS.md) | Every API requirement, from this design and from the `api-spring-music` implementation, with an ID each and a list of where the two differ. |
+| [REQUIREMENTS.md](REQUIREMENTS.md) | Every API requirement, from this design and from the `restapi-spring-runlist` implementation, with an ID each and a list of where the two differ. |
+| [API-Test-Design.md](API-Test-Design.md) | The API test design: fixtures, standard negative cases, and the test cases of every endpoint (a happy path plus unauthenticated, invalid and empty input, not found, forbidden, stale versions and limits), with IDs, tags and how to build the suite in Python (Tavern) or Java (JUnit 5). |
 | [DB-Design.md](DB-Design.md) | The database changes the UI and API need, with their SQL: the limits, visibility that follows favorites, random picks, song search, indexes, and the API-owned `auth` schema for JWT login. Written to be moved into the database project later. |
 | [UI-Design.md](UI-Design.md) | The UI specification for v1: product rules, information architecture, every screen (wireframe, behavior, states, API calls), shared patterns, accessibility, and the API changes the UI needs. |
 | [ui/UX-Research.md](ui/UX-Research.md) | Problem statement, personas, jobs to be done, user stories with acceptance criteria, success measures, assumptions to test. |
@@ -65,15 +67,15 @@ This repository holds design only, with no implementation. Each layer has one so
 
 ```mermaid
 flowchart LR
-    UI["Web UI<br/>(UI-Design.md)<br/>React, implemented in ui-react-music"] -- "HTTPS + JSON<br/>Bearer JWT" --> API["REST API /api/v1<br/>(API-Design.md)<br/>implemented in api-spring-music"]
-    API -- "SQL: tables, views,<br/>functions, triggers" --> DB[("PostgreSQL<br/>music-db<br/>(db-postgresql-music)")]
+    UI["Web UI<br/>(UI-Design.md)<br/>React, implemented in ui-react-runlist"] -- "HTTPS + JSON<br/>Bearer JWT" --> API["REST API /api/v1<br/>(API-Design.md)<br/>implemented in restapi-spring-runlist"]
+    API -- "SQL: tables, views,<br/>functions, triggers" --> DB[("PostgreSQL<br/>music-db<br/>(db-postgresql-runlist)")]
 ```
 
 | Layer | Designed in | Implemented in |
 |---|---|---|
-| Web UI | [UI-Design.md](UI-Design.md) and [ui/](ui/) | [ui-react-music](https://github.com/oggmont/ui-react-music) (React) |
-| REST API | [API-Design.md](API-Design.md), [REQUIREMENTS.md](REQUIREMENTS.md) | [restapi-spring-music](https://github.com/oggmont/restapi-spring-music) (Spring Boot) |
-| Database | `data-model.md` in the database project; proposed changes in [DB-Design.md](DB-Design.md) | [db-postgresql-music](https://github.com/oggmont/db-postgresql-music) (PostgreSQL) |
+| Web UI | [UI-Design.md](UI-Design.md) and [ui/](ui/) | [ui-react-runlist](https://github.com/oggmont/ui-react-runlist) (React) |
+| REST API | [API-Design.md](API-Design.md), [REQUIREMENTS.md](REQUIREMENTS.md), [API-Test-Design.md](API-Test-Design.md) | [restapi-spring-runlist](https://github.com/oggmont/restapi-spring-runlist) (Spring Boot) |
+| Database | [data-model.md](https://github.com/oggmont/db-postgresql-runlist/blob/main/docs/data-model.md) in the database project; the changes for the UI and API in [DB-Design.md](DB-Design.md) | [db-postgresql-runlist](https://github.com/oggmont/db-postgresql-runlist) (PostgreSQL) |
 
 ---
 
@@ -105,7 +107,7 @@ flowchart LR
 - **Triggers keep counters right.** `follower_count`, `following_count`, `updated_at`, playlist positions on append, and `track.composer` are maintained by triggers. The API never writes them.
 - **Optimistic concurrency for playlists.** `playlist.version` is exposed as an `ETag`, and writes send `If-Match`. A stale version gets `412 Precondition Failed`.
 - **Private things stay invisible.** A playlist the caller can't see returns `404`, not `403`, so its existence isn't leaked.
-- **Examples use real seed data.** IDs, names and values in the spec (e.g. *Road Trip*, playlist 20; *Abbey Road*, album 359) come from the seed, so you can check them against a local database with `make psql`.
+- **Examples are illustrative.** The users and playlists in the spec (ana.garcia, ben.carter, *Road Trip* = playlist 20…) and its IDs come from an earlier seed. Today's seed is one listener's Spotify library (`oscargm` and 20 private playlists) and its catalog, so look IDs up by slug (`the-beatles`, `abbey-road`) rather than copying them from the spec. See [About the data](https://github.com/oggmont/db-postgresql-runlist/blob/main/docs/data-model.md#about-the-data).
 
 ---
 
@@ -115,7 +117,8 @@ All paths are relative to the base URL **`/api/v1`**. Each group links to its se
 
 | Group | Main paths | Summary |
 |---|---|---|
-| [Account](API-Design.md#account-me) | `POST /users`, `/me`, `/me/playlists`, `/me/feed` | Sign up after first login, edit or delete your profile, list your playlists, see a feed of recent additions. |
+| [Authentication](API-Design.md#authentication-auth) | `/auth/login`, `/auth/refresh`, `/auth/logout` | Log in with a password; JWT access tokens and single-use refresh tokens. |
+| [Account](API-Design.md#account-me) | `POST /users`, `/me`, `/me/password`, `/me/playlists`, `/me/feed` | Sign up (no token needed), edit or delete your profile, change your password, list your playlists, see a feed of recent additions. |
 | [Users](API-Design.md#users) | `/users/{username}`, `…/playlists`, `…/followers`, `…/following` | Public profiles and their public playlists and social graph. |
 | [Playlists](API-Design.md#playlists) | `/playlists`, `/playlists/{id}`, `/playlists/shared/{share_token}`, `…/share-token`, `…/copy` | Create, read, edit, delete, share by link, rotate the link, copy. |
 | [Playlist tracks](API-Design.md#playlist-tracks) | `/playlists/{id}/tracks`, `…/tracks/move`, `…/tracks/{position}` | Ordered entries: add (append or insert), move, remove one entry or every occurrence of a track. |
@@ -125,7 +128,7 @@ All paths are relative to the base URL **`/api/v1`**. Each group links to its se
 | [Catalog](API-Design.md#catalog) | `/artists`, `/albums`, `/tracks`, `/songs`, `/people`, `/genres`, `/labels` | Read-only, public browsing of the music catalog. |
 | [Search](API-Design.md#search) | `/search?q=` | One accent-insensitive search across every kind of resource. |
 | [Reference data](API-Design.md#reference-data) | `/reference/{name}` | Allowed values for dropdowns and validation (countries, roles, visibilities…). |
-| [Catalog administration](API-Design.md#catalog-administration) | `/admin/…` | Proposed catalog writes. Blocked on an admin role (see [Open items](#open-items)). |
+| [Administration](API-Design.md#catalog-administration) | `/admin/…`, `/admin/users/{username}/…` | Catalog writes (role `curator` or `admin`), and account roles and passwords (role `admin`). |
 
 The full table of methods, paths and required auth is the [endpoint index](API-Design.md#endpoint-index).
 
@@ -194,9 +197,8 @@ The full table is in [Mapping database errors to HTTP](API-Design.md#mapping-dat
 
 ## Open items
 
-- **Admin role.** Catalog writes (`/admin/…`) need a permission model the schema doesn't have yet. `is_verified` marks editorial and artist accounts, not permissions. The spec suggests adding something like `app_user.role` (`listener`, `curator`, `admin`), or loading catalog data with SQL as the seed does.
 - **Username renames.** Usernames are permanent because they appear in URLs. Allowing renames would also need redirects.
-- **API changes for the UI.** The UI's limits (5 favorites, 20 songs, 20 playlists), random songs and playlists, the last used playlist, other users' favorites, visibility that follows favorites, and richer song search are now in API-Design.md ([Changes for the web UI](API-Design.md#changes-for-the-web-ui)). Their database side is in [DB-Design.md](DB-Design.md). Most of it is implemented. The 20-song limit (2026-11-11) is made in the database, API and UI repos but not committed or deployed yet. REQUIREMENTS.md doesn't list these changes yet.
+- **API integration tests and the seed.** The API's integration tests were written for the earlier seed (Abbey Road = album 359, oscargm = user 8), and many fail against today's Spotify seed. CI runs them without blocking the deploy; only the unit tests gate it. See REQUIREMENTS.md TST-04. [API-Test-Design.md](API-Test-Design.md) is written to work with any seed.
 - **Open UI questions.** For example, whether people should be told when a favorite they had becomes private. See [Open questions](UI-Design.md#open-questions).
 
 ---
@@ -243,13 +245,11 @@ This repository is the design. The database, the REST API and the web UI are imp
 
 ## Related material
 
-The spec refers to files from the **music-db** database project. They are not in this repository:
+The spec refers to files in the database repository, [db-postgresql-runlist](https://github.com/oggmont/db-postgresql-runlist). The links point there:
 
-- `data-model.md`: description of the data model
-- `music-db-schema.jpg`: schema diagram
-- `db/queries/examples.sql`: example queries mentioned by number (e.g. example 10, the recursive genre CTE; example 23, the feed)
-
-Keep those links working by viewing this repository next to the database project, or by copying those files in here.
+- [docs/data-model.md](https://github.com/oggmont/db-postgresql-runlist/blob/main/docs/data-model.md): the data model, the limits and visibility rules as built, and [About the data](https://github.com/oggmont/db-postgresql-runlist/blob/main/docs/data-model.md#about-the-data) (what the seed holds)
+- [docs/music-db-schema.jpg](https://github.com/oggmont/db-postgresql-runlist/blob/main/docs/music-db-schema.jpg): schema diagram
+- [db/queries/examples.sql](https://github.com/oggmont/db-postgresql-runlist/blob/main/db/queries/examples.sql): example queries mentioned by number (e.g. example 10, the recursive genre CTE; example 23, recent additions)
 
 ---
 
@@ -260,4 +260,5 @@ Keep those links working by viewing this repository next to the database project
 3. Keep the mockups ([ui/mockups/index.html](ui/mockups/index.html)) and the tokens in [ui/Design-System.md](ui/Design-System.md) in step with the screen specs.
 4. Update this README only if the change affects the overview (a new resource group, a new screen, a new convention, a new open item).
 5. A change that needs the database goes in [DB-Design.md](DB-Design.md) as a new DB-xx section with its SQL, undo and check, and API-Design.md links to it instead of repeating the SQL. Don't change the [database or API repositories](#related-repositories) directly; ask the owner first.
-6. Keep examples based on the real seed data, so they can be checked with `make psql`.
+6. Examples are illustrative: reuse the example users and playlists (ana.garcia, ben.carter, *Road Trip*…) and don't present IDs as checkable against the seed. Catalog facts about The Beatles, Pink Floyd, José José and Daft Punk are real in the current seed.
+7. When an endpoint changes, update its cases in [API-Test-Design.md](API-Test-Design.md).

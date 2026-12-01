@@ -1,6 +1,6 @@
 # UX Research and Requirements
 
-The discover and define phase for the music-db web app: who it's for, what they're trying to do, and what v1 must let them do. The screens that answer these needs are in [UI-Design.md](../UI-Design.md).
+The discover and define phase for Runlist, the music-db web app: who it's for, what they're trying to do, and what v1 must let them do. The screens that answer these needs are in [UI-Design.md](../UI-Design.md).
 
 There hasn't been any user research yet. Everything here is a **hypothesis** drawn from the product idea, and should be checked with the tests in [Assumptions to test](#assumptions-to-test).
 
