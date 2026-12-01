@@ -35,7 +35,7 @@ The expected results come from [API-Design.md](API-Design.md) (the contract) and
 
 - Load and performance tests, and security testing beyond authentication and authorization.
 - Database-only rules with no API path (they belong to db-postgresql-runlist's own checks).
-- The web UI (end-to-end tests are a separate suite).
+- The web UI: its end-to-end tests are designed in [UI-Test-Design.md](UI-Test-Design.md).
 - **prod.** See [Environment](#2-environment).
 
 ## 2. Environment

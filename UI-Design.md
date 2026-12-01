@@ -4,7 +4,7 @@ The first version (v1) of **Runlist**, the web app of the music-db playlist plat
 
 **Working name:** *Runlist*, a list of songs to run through. The name is a placeholder and appears only in the mockups.
 
-**Status:** initial design, with the first round of decisions made (see the [Decision log](#decision-log)). The app will be built in **React**. The visual direction is **Proposal A, Sleeve**.
+**Status:** v1 is built in **React** ([ui-react-runlist](https://github.com/oggmont/ui-react-runlist)) and running in prod: UI build `62521a9`, API build `7a59337`, both deployed 2026-11-14. This document describes that build (updated 2026-12-01); the UI text quoted here is the build's. The visual direction is **Proposal A, Sleeve**. The end-to-end tests for it are in [UI-Test-Design.md](UI-Test-Design.md).
 
 **Contents**
 
@@ -47,6 +47,7 @@ The UI docs follow a light Double Diamond process: **discover and define** (who 
 | **UI-Design.md** (this file) | Develop | Decisions, information architecture, screen specs, low-fidelity wireframes, API mapping, gaps. |
 | [ui/Design-System.md](ui/Design-System.md) | Develop / Deliver | Tokens, type, components and their states, copy guidelines. |
 | [ui/mockups/index.html](ui/mockups/index.html) | Deliver | Clickable high-fidelity mockups of every v1 screen. Proposal A (chosen) and Proposal B (kept for reference). Open the file in a browser. |
+| [UI-Test-Design.md](UI-Test-Design.md) | Deliver | End-to-end test cases for every screen and flow (happy path and negative cases, by role), for a Selenium (Python or Java) or TestCafe suite. |
 
 ---
 
@@ -76,6 +77,8 @@ Decisions taken since the first draft. Each one updates the rules and screens be
 | D-12 | 2026-11-10 | A playlist its owner unfavorited **stays in Discover and search** while anyone still has it as a favorite (answers Q-08). | S6, BR-07 |
 | D-13 | 2026-11-10 | The owner **can't** make a playlist private while others have it as a favorite; only **deleting** it does that (answers Q-10). | S7, BR-12 |
 | D-14 | 2026-11-11 | A playlist holds **at most 20 songs** (was 100). Seed playlists that already have more keep their songs, show their real count (for example "75 / 20") and are **Full**. | BR-03, S4, S5, S7, G-03, DB-Design.md [DB-04](DB-Design.md#db-04-track-limit-20-per-playlist) |
+| D-15 | 2026-12-01 | On a phone, where the account menu is hidden, **Log out** is a button on your own profile (the **Me** tab). Recorded from the build; the mockups have no log out on a phone. | S8, [Navigation](#navigation), [Responsive behavior](#responsive-behavior) |
+| D-16 | 2026-12-01 | On someone else's playlist, a signed-in visitor gets **+ Add** on each song row, to add that song to one of their own playlists. Signed-out visitors get no row action; the owner gets ⋯. Recorded from the build (was: no menu on rows for non-owners). | S7, [Add to playlist](#add-to-playlist) |
 
 ---
 
@@ -173,8 +176,9 @@ flowchart TD
 | `/playlists/{id}` | S7 Playlist | no for **public** playlists: a shared link works for signed-out visitors, and actions prompt them to log in. A private playlist is "not found" to everyone except its owner. |
 | `/u/{username}` | S8 Profile | no |
 | `/me` | Redirects to `/u/{my username}` | yes |
+| anything else | "This page doesn't exist" · "Check the address, or start from Home." with **Go to Home** | no |
 
-S5 Create playlist and Edit details are dialogs, not routes. They open on top of the current screen.
+Signed out, the routes that need an account go to `/login` and come back after login. Signed in, `/login` and `/signup` go to Home. S5 Create playlist and Edit details are dialogs, not routes. They open on top of the current screen.
 
 ---
 
@@ -191,7 +195,9 @@ One header on every signed-in screen. The **New playlist** button lives here, at
                                                                     Log out
 ```
 
-On a phone (under 640 px) the links move to a bottom tab bar (**Home · Songs · Discover · Me**), and the top bar keeps the logo and a **+** button.
+On a phone (under 640 px) the links move to a bottom tab bar (**Home · Songs · Discover · Me**), and the top bar keeps the logo and a **+** button. The account menu is hidden there, so **Log out** is on your own profile (D-15).
+
+Signed out, on a public page (a shared playlist or a profile), the header has the logo (linking to Login), **Log in** and **Sign up**, and there's no tab bar.
 
 ---
 
@@ -220,7 +226,7 @@ Each screen has: its **job**, a **low-fidelity wireframe**, its **content and be
 ```
 
 - **Behavior:** "Log in" stays enabled. Empty fields get an inline message when the form is submitted. Enter submits. The password field has a show/hide toggle.
-- **States:** default · submitting (the button shows "Logging in…" and the form is locked) · wrong credentials ("That username and password don't match. Check them and try again.") · network error (a banner with "Try again").
+- **States:** default · empty fields ("Enter your username or email." · "Enter your password.") · submitting (the button shows "Logging in…" and the form is locked) · wrong credentials ("That username and password don't match. Check them and try again.") · network error (a banner "Can't reach Runlist right now." with "Try again").
 - **After login:** go to the page the person was trying to reach, or to Home.
 - **API (D-01, D-11):** `POST /auth/login` → `access_token` (a **JWT**) + `refresh_token`, then `GET /me`. The JWT goes in `Authorization: Bearer` on every request and lasts 15 minutes; refresh it in the background with `POST /auth/refresh`. "Log out" calls `POST /auth/logout`. These endpoints are in the implementation (REQUIREMENTS.md AUTH-06 to AUTH-08) and now in API-Design.md, [Authentication](API-Design.md#authentication-auth).
 - **Errors:** `401 invalid_credentials` gives the message above. The same message is used for an unknown user and a wrong password, on purpose (AUTH-17).
@@ -255,7 +261,7 @@ Each screen has: its **job**, a **low-fidelity wireframe**, its **content and be
 
 - **Behavior:** the username is suggested from the name (`Sofía López` → `sofia.lopez`: lower case, accents removed, spaces become dots), and the person can edit it. Fields are checked when they lose focus. After a successful sign-up the person is logged in and goes to Home.
 - **Client checks** (match the API so most errors never reach it): name 1–80 characters; username `^[a-z0-9_.]{3,30}$`; a valid email of at most 254 characters; password 8–72 characters.
-- **States:** default · field errors · submitting · username taken ("That username is taken. Try sofia.lopez2.") · email taken ("An account with this email exists. Log in instead?" with a link).
+- **States:** default · field errors ("Enter your name." · "Use 3–30 characters: a–z, 0–9, dots and underscores." · "Enter an email address like name@example.com." · "Use at least 8 characters." · "Use at most 72 characters.") · submitting ("Creating account…") · username taken ("That username is taken. Try sofia.lopez2.") · email taken ("An account with this email exists. Log in instead?" with a link) · any other failure in a banner above the fields. The country list starts with "Choose a country".
 - **API:** `GET /reference/countries` for the dropdown (cache it), then `POST /users` with `username`, `display_name`, `email`, `password` and `country_code`, then `POST /auth/login`.
 - **Errors:** `409 username_taken` and `409 email_taken` go on their fields. `422 weak_password` and `422 password_too_long` go on the password field. Any other `422` uses `details[].field` to choose the field.
 
@@ -359,17 +365,17 @@ With a search (D-08):
   - **✕** or Esc clears the search and brings back the random list as it was. **Shuffle** clears the search and gets new random songs.
   - The query goes in the URL (`/songs?q=daft+punk`), so Back and bookmarks work.
   - 20 results at a time, with "Load more results".
-- **Search states:** typing (fewer than 2 characters: the random list stays) · searching (placeholder rows under the box; the previous results stay dimmed) · results · no results ("No songs match "bowie". Check the spelling, or try an artist or album name.") · error ("Search isn't working right now. Try again.").
+- **Search states:** typing (fewer than 2 characters: the random list stays) · searching (placeholder rows under the box; the previous results stay dimmed) · results · no results ("No songs match "bowie". Check the spelling, or try an artist or album name." with a **Clear search** button) · error ("Search isn't working right now." with "Try again"). The random list's error is "Couldn't load songs." with "Try again".
 - **The add menu** (see [Add to playlist](#add-to-playlist)):
   1. **Last used:** the playlist you most recently added a song to (BR-09). It also appears in the A–Z list below, so the list stays complete and predictable.
   2. **All playlists (A–Z):** every playlist you own, sorted by name with a locale-aware, accent-insensitive comparison.
   3. **+ New playlist:** opens S5, and after the playlist is created, adds the song to it.
 - **Each item** shows its count "n/20". A **full** playlist is disabled and labeled "Full". A playlist that **already has the song** shows "✓ Added" and is disabled.
-- **After adding:** the menu closes and a toast says "Added to Road Trip" with **Undo** for 5 seconds. Undo removes the entry it just added.
-- **Load more:** gets 20 more random songs and leaves out songs already on screen. Shuffle replaces the whole list.
-- **No playlists yet:** the menu shows only "You don't have a playlist yet" and **+ New playlist**.
-- **API:** random: `GET /tracks/random?limit=20&exclude=…` *(G-05)*. Search: `GET /search?q=daft+punk&types=track&limit=20&offset=0` *(needs G-12)*. Add menu: `GET /me/playlists?role=owner&sort=name` with `last_added_at` *(G-07)* and `contains_track` *(G-08)*. Add: `POST /playlists/{id}/tracks` `{ "track_ids": [id] }` with `If-Match: "<version>"`. Undo: `DELETE /playlists/{id}/tracks/{position}` with the new version.
-- **Errors:** `412` (someone else changed the playlist): get the playlist's version again and retry once without telling the user, because appending is safe to retry. `422 playlist_full` *(G-03)*: mark the playlist "Full" and show "Road Trip is full (20 songs). Remove a song or pick another playlist."
+- **After adding:** the menu closes and a toast says "Added “Come Together” to Road Trip" with **Undo** for 5 seconds. Undo removes the entry it just added and says "Removed “Come Together” from Road Trip" (or, if that fails, "Couldn't undo. Open Road Trip to remove the song.").
+- **Load more:** "Load 20 more" gets 20 more random songs and leaves out songs already on screen. Shuffle replaces the whole list.
+- **No playlists yet:** the menu shows only "You don't have a playlist yet." and **+ New playlist**.
+- **API:** random: `GET /tracks/random?limit=20&exclude=…` *(G-05)*. Search: `GET /tracks?q=daft+punk&limit=20&offset=0` *(G-12)*. Add menu: `GET /me/playlists?role=owner&sort=name&contains_track={id}` with `last_added_at` *(G-07)* and `contains_track` *(G-08)*. Add: `POST /playlists/{id}/tracks` `{ "track_ids": [id] }` with `If-Match: "<version>"`. Undo: `DELETE /playlists/{id}/tracks/{position}` with the new version.
+- **Errors:** `412` (someone else changed the playlist): get the playlist's version again and retry once without telling the user, because appending is safe to retry. `422 playlist_full` *(G-03)*: the count goes back and the toast says "Road Trip is full (20 songs). Remove a song or pick another playlist." Anything else: "Couldn't add “Come Together” to Road Trip." followed by the reason.
 
 ### S5 Create playlist
 
@@ -395,10 +401,10 @@ With a search (D-08):
 └─────────────────────────────────────────┘
 ```
 
-- **Behavior:** the name field has focus when the dialog opens. "Create" is disabled until the name has a character that isn't a space. Esc and ✕ close the dialog, and if something was typed, they ask "Discard this playlist?" first. Created from the add menu, the playlist gets the song right away (`track_ids: [id]`) and the person stays where they were, with the toast "Created Sunday Morning and added Come Together". Created from the header, the person goes to the new, empty playlist (S7).
+- **Behavior:** the name field has focus when the dialog opens. "Create" is disabled until the name has a character that isn't a space. Esc, ✕ and Cancel close the dialog, and if something was typed, they ask "Discard this playlist?" ("What you typed will be lost.", with **Keep editing** and **Discard**) first. Created from the add menu, the dialog says "“Come Together” will be the first song.", the playlist gets the song right away (`track_ids: [id]`) and the person stays where they were, with the toast "Created Sunday Morning and added “Come Together”". Created from the header, the toast says "Created Sunday Morning" and the person goes to the new, empty playlist (S7).
 - **Visibility (D-06):** every new playlist is private. The dialog doesn't offer a choice; it says how to make the playlist public.
-- **At the limit (20 of 20):** the header button is disabled, with the tooltip "You have 20 playlists, the most allowed. Delete one to make a new one."
-- **API:** `POST /playlists` `{ name, description, visibility: "private", track_ids? }`. Errors: `422` on the name (empty or too long), and `422 playlist_limit_reached` *(G-04)*.
+- **At the limit (20 of 20):** the header button is disabled, with the tooltip "You have 20 playlists, the most allowed. Delete one to make a new one." **+ New playlist** in the add menu shows the same text as an error toast instead of the dialog. If the limit is reached elsewhere while the dialog is open, the API's refusal shows the same text in the dialog.
+- **API:** `POST /playlists` `{ name, description, track_ids? }` (always private, G-10). Errors: `422` on the name (empty or too long) goes on the field, `422 playlist_limit_reached` *(G-04)* as above, anything else in the dialog.
 
 ### S6 Discover playlists
 
@@ -426,7 +432,8 @@ With a search (D-08):
 - **What's here:** public playlists only, which means playlists that someone keeps as a favorite (BR-12), including ones their owner unfavorited while others still have them (D-12). Each person has at most 5, so this is the best of what people have picked.
 - **Behavior:** tap the card to open the playlist (S7). Tap the heart to favorite or unfavorite it right there. The heart has its own label for screen readers ("Favorite Night Drive"). A playlist you just favorited stays on screen, with a filled heart, until the next Shuffle.
 - **At 5 favorites:** the heart opens [Replace a favorite](#replace-a-favorite).
-- **API:** `GET /playlists/random?limit=12` *(G-06)*; `PUT /me/following/playlists/{id}` to favorite, `DELETE` to unfavorite. Errors: `422 favorite_limit_reached` *(G-01)* opens Replace a favorite (the client's count can be out of date if another tab changed it). `404` (the owner made it private a moment ago) removes the card and shows "That playlist is no longer public."
+- **States:** loading (12 placeholder cards) · empty ("You've favorited everything we found" · "Check back later for new playlists.") · error ("Couldn't load playlists." with "Try again"). **Load more** appears while a page comes back full (12) and leaves out the cards already shown.
+- **API:** `GET /playlists/random?limit=12&exclude=…` *(G-06)*; `PUT /me/following/playlists/{id}` to favorite, `DELETE` to unfavorite. Errors: `422 favorite_limit_reached` *(G-01)* opens Replace a favorite (the client's count can be out of date if another tab changed it). `404` (the owner made it private a moment ago) removes the card and shows "That playlist is no longer public."
 
 ### S7 Playlist
 
@@ -457,16 +464,17 @@ With a search (D-08):
 - **Visibility badge (owner only):** "Public playlist · on your profile", "Public playlist · in 2 people's favorites" (the owner unfavorited it, others still have it), or "Private playlist · only you". Visitors only ever see public playlists, so they see just "Playlist".
 - **Actions:**
   - **Favorite / Favorited** (everyone, including the owner). For the owner, this button also switches the playlist between public and private (BR-12):
-    - Favoriting your own playlist: toast "Road Trip is now public and on your profile".
+    - Favoriting your own playlist: toast "Road Trip is now public and on your profile · 3 of 5" (the new count of favorites).
+    - Favoriting someone else's: toast "Added Night Drive to favorites · 3 of 5". Unfavoriting someone else's that others still have: "Removed Night Drive from favorites", with Undo.
     - Unfavoriting your own playlist when nobody else has it: toast "Road Trip is now private", with Undo.
     - Unfavoriting your own playlist when other people have it: toast "Road Trip left your profile. It stays public while 2 people have it as a favorite.", with Undo. No confirmation: nobody loses anything.
     - Unfavoriting someone else's playlist when you're its **last** favorite: [Last favorite](#last-favorite) asks first.
-  - **Copy link** (public playlists only, BR-14) copies `https://<app>/playlists/{id}`, and the toast says "Link copied". On a private playlist the button is disabled with the hint "Private playlists can't be shared. Favorite it to make it public."
+  - **Copy link** (public playlists only, BR-14) copies `https://<app>/playlists/{id}`, and the toast says "Link copied". If the browser doesn't allow the clipboard, the toast shows the link instead ("Copy this link: …"). On a private playlist the button is disabled with the tooltip "Private playlists can't be shared.", and the owner also sees the hint "Private playlists can't be shared. Favorite it to make it public." under the buttons.
   - **Edit details** (owner only, D-09) opens the [Edit details](#edit-details) dialog.
-  - **⋯ menu** (owner only): **Edit details** again, and **Delete playlist**, which asks "Delete Road Trip? Its 7 songs are removed from it. This can't be undone."
-- **Song rows:** number, title, artist, album, time. The **⋯** on a row (owner only) has **Remove from playlist**, with an Undo toast. People who don't own the playlist see no menu on rows in v1.
-- **Owner only:** the capacity line "7 / 20 songs" at the end of the list.
-- **States:** loading · empty for the owner ("No songs yet." with a button "Find songs" that goes to S4) · empty for others ("This playlist has no songs yet.") · not found, which covers a playlist that doesn't exist, has been deleted, or is private and not yours ("We can't find this playlist. It may have been deleted or made private.") · signed out (a public playlist is readable; Favorite asks you to log in).
+  - **⋯ menu** (owner only): **Edit details** again, and **Delete playlist**, which asks "Delete Road Trip? Its 7 songs are removed from it. This can't be undone." When other people have it as a favorite, the question adds "2 other people have it in their favorites and will lose it." (Q-09's default). After deleting, the toast says "Deleted Road Trip" and the person goes Home.
+- **Song rows:** number, title, artist, album, time. The **⋯** on a row (owner only) has **Remove from playlist**; the toast says "Removed “Come Together”" with **Undo**, which puts the song back at its position. A signed-in visitor gets **+ Add** on each row instead, to add the song to their own playlists (D-16); signed-out visitors get no row action. A playlist with more than 100 songs (only seed playlists) lists the first 100 and then "… and 12 more songs".
+- **Owner only:** the capacity line "7 / 20 songs" at the end of the list, with "Full" at 20 or more.
+- **States:** loading · empty for the owner ("No songs yet" · "Add songs from Home or the Songs screen." with a button "Find songs" that goes to S4) · empty for others ("This playlist has no songs yet") · not found, which covers a playlist that doesn't exist, has been deleted, or is private and not yours ("We can't find this playlist" · "It may have been deleted or made private.", with **Go to Home** when signed in) · error ("Couldn't load this playlist." or, for the songs only, "Couldn't load the songs.", with "Try again") · signed out (a public playlist is readable; Favorite asks you to log in).
 - **API:** `GET /playlists/{id}` (gives `visibility`, `my_access.is_following` and `version`) and `GET /playlists/{id}/tracks?limit=100` in parallel. Edit details: `PATCH /playlists/{id}` `{ name, description }` with `If-Match`. Remove: `DELETE /playlists/{id}/tracks/{position}` with `If-Match`. Delete: `DELETE /playlists/{id}`. Favorite and unfavorite as in S6; the API changes the visibility *(G-11)*. `404` gives the not-found state. `412` on remove or edit: reload and show "This playlist changed. We've reloaded it."
 
 ### S8 Profile (me and others)
@@ -493,10 +501,10 @@ With a search (D-08):
 
 - **Content:** profile picture (`avatar_url`, otherwise initials on a color made from the username), display name in display type, `@username` and country, bio, then the favorites **A–Z by name** (D-04).
 - **Everyone sees all of them** (D-05): favorites are always public, so the profile looks the same to its owner and to visitors, except for the controls below.
-- **My profile:** the count "3 of 5"; empty slots that link to Discover ("Find a playlist"); a heart on each card to unfavorite it. Unfavoriting one of my own takes it off my profile; it becomes private only if nobody else has it (BR-12).
-- **Someone else's profile:** their favorites, with no empty slots. Each card has a heart so you can favorite it too. If they have none: "Ben hasn't picked any favorites yet."
-- **Not in v1:** edit profile, followers and following. The "Edit profile" button appears in the mockup as disabled, to keep its place.
-- **API:** `GET /users/{username}` and `GET /users/{username}/favorites?sort=name` *(G-02)*. My own profile uses `GET /me` and `GET /me/following/playlists?sort=name`. `404` gives "There's no one called @username here."
+- **My profile:** the count "3 of 5 · public, A–Z"; empty slots that link to Discover ("Find a playlist"); a heart on each card to unfavorite it. Unfavoriting one of my own takes it off my profile; it becomes private only if nobody else has it (BR-12). On a phone, a **Log out** button (D-15).
+- **Someone else's profile:** their favorites, under "public, A–Z" with no count and no empty slots. Each card has a heart so you can favorite it too. If they have none: "Ben hasn't picked any favorites yet". Signed-out visitors see the same page; a heart asks them to log in.
+- **Not in v1:** edit profile, followers and following. The "Edit profile" button is shown disabled on your own profile, with the hint "Coming after v1", to keep its place.
+- **API:** `GET /users/{username}` and `GET /users/{username}/favorites?sort=name` *(G-02)*, plus `GET /reference/countries` for the country's name. My own profile uses `GET /me/following/playlists?sort=name` for the favorites. `404` gives "There's no one called @username here."; any other failure "Couldn't load this profile." with "Try again".
 
 ---
 
@@ -507,7 +515,8 @@ With a search (D-08):
 This is the most common action in the app, so it gets the most care.
 
 - A **menu button** ("+ Add", with `aria-haspopup="menu"`), not a native `<select>`: the menu has groups, counts and disabled rows, and a `<select>` can't show those well.
-- Order: **Last used**, then **All playlists A–Z**, then **+ New playlist**. With 8 or more playlists, a "Filter playlists" field appears at the top of the menu and has focus when the menu opens.
+- It's on song rows in Home's "Songs for you", on Songs (random and search), and on other people's playlists for signed-in visitors (D-16). The menu's title is "Add “Come Together” to".
+- Order: **Last used**, then **All playlists A–Z**, then **+ New playlist**. With 8 or more playlists, a "Filter playlists" field appears at the top of the menu and has focus when the menu opens; while it has text, Last used is hidden, and no match says "No playlists match “x”.". If the list can't load: "Couldn't load your playlists." with "Try again".
 - Keyboard: Enter or Space opens the menu; arrow keys move; Enter picks; Esc closes and puts focus back on the button.
 - On a phone the menu opens as a **bottom sheet**, with the same content.
 - **Optimistic:** the count goes up and the toast appears right away. If the request fails, the count goes back and the toast becomes the error.
@@ -541,7 +550,9 @@ What happens when you favorite a sixth playlist (D-07). It never fails silently,
   - "stays public · 2 others have it" when other people also have it as a favorite;
   - "becomes private" when you're its last favorite and it's yours;
   - "becomes private · you can't open it again" when you're its last favorite and it's someone else's.
-- API: `DELETE /me/following/playlists/{old}` then `PUT /me/following/playlists/{new}`. A single swap endpoint would make this atomic (see G-01).
+- **Replace** is disabled until a row is picked. Cancel, ✕ and Esc change nothing. After replacing, the toast says "Replaced Sunday Morning with Night Drive", plus " · Sunday Morning is now private" when it became private.
+- If the client's count was out of date (another tab), the API's `422 favorite_limit_reached` opens this dialog too.
+- API: one call, `PUT /me/following/playlists/{new}` with `{ "replaces": old }` (G-01), so the swap is atomic.
 
 ### Last favorite
 
@@ -558,7 +569,7 @@ Shown when you unfavorite (or replace) **someone else's** playlist and you're th
 └─────────────────────────────────────────┘
 ```
 
-The client knows it's the last favorite when the playlist's `follower_count` is 1 and the caller is one of its followers. The `DELETE` response confirms it with `"visibility": "private"`.
+The client knows it's the last favorite when the playlist's `follower_count` is 1 and the caller is one of its followers. The `DELETE` response confirms it with `"visibility": "private"`. After **Remove**, the toast says "Removed Vinyl Sundays from favorites. It's now private." with no Undo (the person can't favorite it again), and if they were on that playlist's page, they go Home.
 
 ### Edit details
 
@@ -579,14 +590,14 @@ The owner's dialog for name and description (D-09). It's the same form as [S5](#
 └─────────────────────────────────────────┘
 ```
 
-- "Save" is disabled until something changes and the name isn't blank. Closing with changes asks "Discard your changes?".
+- "Save" is disabled until something changes and the name isn't blank. Closing with changes asks "Discard your changes?" (**Keep editing** / **Discard**). It also opens from the ⋯ menu.
 - After saving, the dialog closes, the page shows the new name, and the toast says "Saved".
 - There's no visibility field: visibility follows the favorites (BR-12). The dialog says "Public while anyone has it as a favorite, private otherwise."
 - API: `PATCH /playlists/{id}` with only the changed fields and `If-Match`. `412` means someone else changed the playlist: reload the values in the dialog and say "This playlist changed while you were editing. Check the details and save again."
 
 ### Toasts
 
-Bottom center (bottom of the screen on phones), one at a time, 5 seconds, with at most one action (Undo or Try again). Announced with `role="status"`.
+Bottom center (above the tab bar on phones), one at a time, 5 seconds (paused while hovered or focused), with at most one action (Undo or Try again). Announced with `role="status"`.
 
 ### Playlist covers
 
@@ -597,7 +608,8 @@ v1 has no uploaded covers. Each cover is generated from the playlist's ID: a two
 - **Loading:** gray placeholder shapes the size of the real content (no spinners in lists).
 - **Empty:** says what goes here, and gives one action to fill it.
 - **Error:** says what failed and how to fix it, with "Try again". Errors stay inside their section.
-- **Signed out on a public page:** actions that need an account open a small dialog: "Log in to favorite playlists" with **Log in** and **Sign up**.
+- **Signed out on a public page:** actions that need an account open a small dialog: "Log in to favorite playlists" ("Favorites appear on your profile. You can keep up to 5.") with **Sign up** and **Log in**. Logging in from it comes back to the same page.
+- **Session:** if the session can't be checked when the app starts, the page says "We couldn't check your session." with "Try again". If it has ended (logged out elsewhere, refresh refused), the person is sent to Login and comes back after logging in.
 
 ---
 
@@ -653,7 +665,12 @@ Smaller notes:
 
 ## Implementation notes (React)
 
-The stack is React (D-03). It's built in [ui-react-runlist](https://github.com/oggmont/ui-react-runlist) (local clone `../ui-react-runlist`) and deployed to prod on GCP. These were suggestions for the first build, not decisions: the libraries can change without changing anything else in this document. **As built (2026-12-01):** everything below as suggested, except plain JavaScript (JSX) instead of TypeScript, and a hand-written API client (`src/api/client.js`, `endpoints.js`) instead of one generated from OpenAPI. Product limits live in `src/lib/limits.js`; tests use Vitest, Testing Library and MSW.
+The stack is React (D-03). It's built in [ui-react-runlist](https://github.com/oggmont/ui-react-runlist) (local clone `../ui-react-runlist`) and deployed to prod on GCP. These were suggestions for the first build, not decisions: the libraries can change without changing anything else in this document. **As built (2026-12-01):** everything below as suggested, except plain JavaScript (JSX) instead of TypeScript, and a hand-written API client (`src/api/client.js`, `endpoints.js`) instead of one generated from OpenAPI. Product limits live in `src/lib/limits.js`; tests use Vitest, Testing Library and MSW. Also as built:
+
+- **Session per tab.** The access token stays in memory; the refresh token is in `sessionStorage` (`runlist.refresh_token`), so a reload keeps you signed in and a new tab starts signed out. Refreshes are single-flight, because the API revokes the session when a refresh token is used twice.
+- **A new build under an open tab.** After a deploy, a tab on the old build can ask for code chunks that are gone. The app reloads once at the page it was opening; if the chunk is really missing, it shows "Something went wrong" instead of reloading again.
+- **Rate limit.** In the production image, nginx allows 10 log-in, refresh and sign-up requests a minute per IP (burst 10) and answers `429` after that. The UI shows the generic error for it today (Q-11).
+- **No `data-testid`.** End-to-end tests locate elements by role and accessible name ([UI-Test-Design.md § Locators](UI-Test-Design.md#7-locators)). CSS Modules hash class names, so classes aren't usable as selectors.
 
 | Concern | Suggestion | Why |
 |---|---|---|
@@ -703,8 +720,8 @@ Target: **WCAG 2.2 AA**.
 
 | Width | Layout |
 |---|---|
-| under 640 px (phone) | Bottom tabs, **+** in the top bar. Shelves scroll sideways. The Songs list becomes two-line rows (title, then artist · album). The search box takes the full width. The add menu becomes a bottom sheet. Dialogs take the full screen. |
-| 640–1023 px (tablet) | Top bar. Grids have 3 columns. |
+| under 640 px (phone) | Bottom tabs, **+** in the top bar, no account menu (Log out is on your profile, D-15). The five favorites and Home's "Playlists to discover" scroll sideways; other grids have 2 columns. Song lists become two-line rows (title, then artist · album). The search box takes the full width. Every menu becomes a bottom sheet. Dialogs take the full screen. Toasts sit above the tab bar. |
+| 640–1023 px (tablet) | Top bar. Grids have 3 columns. Below 800 px the nav links lose their icons and New playlist becomes **+**. |
 | 1024 px and over (desktop) | Top bar. Grids have 4–6 columns. The content area is at most 1200 px wide. |
 
 ---
@@ -739,5 +756,7 @@ Planned after v1, roughly in priority order. Each one already has an endpoint in
 | Q-06 | Should Home's "Your other playlists" be sorted by newest or by last used? | Open. Default: newest. |
 | Q-07 | Front-end stack? | **Decided (D-03):** React. |
 | Q-08 | Should a playlist its owner unfavorited still appear in Discover? | **Decided (D-12):** yes, while anyone has it as a favorite. |
-| Q-09 | Deleting a playlist that other people have as a favorite removes it from their favorites too. Is one confirmation enough? | Open. Default: one confirmation that says so ("Delete Road Trip? 2 people have it in their favorites and will lose it."). |
+| Q-09 | Deleting a playlist that other people have as a favorite removes it from their favorites too. Is one confirmation enough? | Open. Default, and what's built: one confirmation that says so ("Delete Road Trip? Its 7 songs are removed from it. 2 other people have it in their favorites and will lose it. This can't be undone."). |
 | Q-10 | Can the owner make a playlist private while others have it as a favorite? | **Decided (D-13):** no; only deleting it removes it for everyone. |
+| Q-11 | What should Login and Sign up say when they're rate-limited (`429` from nginx)? Today they show "Request failed with status 429". | Open. Proposal: "Too many attempts. Wait a minute and try again." |
+| Q-12 | `/playlists/abc` (not a number) gets the API's `400` and shows "Couldn't load this playlist." Should it show the not-found state, like a missing ID? | Open. Proposal: yes. |

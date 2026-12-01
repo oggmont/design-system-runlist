@@ -39,6 +39,7 @@ This repository holds design only, with no implementation. Each layer has one so
 ├── API-Test-Design.md     API: test cases for every endpoint, for a Tavern or JUnit suite
 ├── DB-Design.md           DB: schema changes for the UI and API (triggers, functions, views, migration order)
 ├── UI-Design.md           UI: screens, rules, wireframes, API mapping and gaps (source of truth)
+├── UI-Test-Design.md      UI: end-to-end test cases for every screen and flow, for a Selenium or TestCafe suite
 └── ui/
     ├── UX-Research.md     UI: problem, personas, jobs to be done, user stories
     ├── User-Flows.md      UI: flow diagrams (sign up, add a song, favorite with the limit of 5…)
@@ -54,6 +55,7 @@ This repository holds design only, with no implementation. Each layer has one so
 | [API-Test-Design.md](API-Test-Design.md) | The API test design: fixtures, standard negative cases, and the test cases of every endpoint (a happy path plus unauthenticated, invalid and empty input, not found, forbidden, stale versions and limits), with IDs, tags and how to build the suite in Python (Tavern) or Java (JUnit 5). |
 | [DB-Design.md](DB-Design.md) | The database changes the UI and API need, with their SQL: the limits, visibility that follows favorites, random picks, song search, indexes, and the API-owned `auth` schema for JWT login. Written to be moved into the database project later. |
 | [UI-Design.md](UI-Design.md) | The UI specification for v1: product rules, information architecture, every screen (wireframe, behavior, states, API calls), shared patterns, accessibility, and the API changes the UI needs. |
+| [UI-Test-Design.md](UI-Test-Design.md) | The UI's end-to-end test design: fixtures, roles and permissions, locators, standard negative cases, and the test cases of every flow (a happy path plus signed out, invalid and empty input, not found, role, limits, stale data and failures), with IDs, tags and how to build the suite in Python or Java with Selenium, or in TestCafe. Written against the build in prod. |
 | [ui/UX-Research.md](ui/UX-Research.md) | Problem statement, personas, jobs to be done, user stories with acceptance criteria, success measures, assumptions to test. |
 | [ui/User-Flows.md](ui/User-Flows.md) | Mermaid diagrams of the main flows, including limits and failures. |
 | [ui/Design-System.md](ui/Design-System.md) | Color and type tokens for both visual proposals, components and their states, motion, copy guidelines. |
@@ -73,7 +75,7 @@ flowchart LR
 
 | Layer | Designed in | Implemented in |
 |---|---|---|
-| Web UI | [UI-Design.md](UI-Design.md) and [ui/](ui/) | [ui-react-runlist](https://github.com/oggmont/ui-react-runlist) (React) |
+| Web UI | [UI-Design.md](UI-Design.md), [UI-Test-Design.md](UI-Test-Design.md) and [ui/](ui/) | [ui-react-runlist](https://github.com/oggmont/ui-react-runlist) (React) |
 | REST API | [API-Design.md](API-Design.md), [REQUIREMENTS.md](REQUIREMENTS.md), [API-Test-Design.md](API-Test-Design.md) | [restapi-spring-runlist](https://github.com/oggmont/restapi-spring-runlist) (Spring Boot) |
 | Database | [data-model.md](https://github.com/oggmont/db-postgresql-runlist/blob/main/docs/data-model.md) in the database project; the changes for the UI and API in [DB-Design.md](DB-Design.md) | [db-postgresql-runlist](https://github.com/oggmont/db-postgresql-runlist) (PostgreSQL) |
 
@@ -93,6 +95,8 @@ flowchart LR
 **v1 screens:** Login · Sign up · Home (favorites, songs for you, playlists to discover, your other playlists) · Songs (search, or random songs; the add menu puts the last used playlist first, then all playlists A–Z) · Create playlist (a dialog from the button at the top of every page) · Discover playlists · Playlist (name in large type, owner, songs; the owner can edit its details) · Profile (picture, name in large type, five favorites).
 
 **Decided** (see the [Decision log](UI-Design.md#decision-log)): React for the front end, the API's own login for now, and the *Sleeve* visual direction.
+
+**Built:** v1 runs in prod (UI build `62521a9`, API build `7a59337`, deployed 2026-11-14), and UI-Design.md describes that build. Its end-to-end tests are designed in [UI-Test-Design.md](UI-Test-Design.md).
 
 **Mockups:** [ui/mockups/index.html](ui/mockups/index.html), on desktop and phone. *Sleeve* (light, covers first, top navigation) is the **chosen** direction. *Gig poster* (dark, dense, sidebar) is kept for reference.
 
@@ -261,4 +265,4 @@ The spec refers to files in the database repository, [db-postgresql-runlist](htt
 4. Update this README only if the change affects the overview (a new resource group, a new screen, a new convention, a new open item).
 5. A change that needs the database goes in [DB-Design.md](DB-Design.md) as a new DB-xx section with its SQL, undo and check, and API-Design.md links to it instead of repeating the SQL. Don't change the [database or API repositories](#related-repositories) directly; ask the owner first.
 6. Examples are illustrative: reuse the example users and playlists (ana.garcia, ben.carter, *Road Trip*…) and don't present IDs as checkable against the seed. Catalog facts about The Beatles, Pink Floyd, José José and Daft Punk are real in the current seed.
-7. When an endpoint changes, update its cases in [API-Test-Design.md](API-Test-Design.md).
+7. When an endpoint changes, update its cases in [API-Test-Design.md](API-Test-Design.md). When a screen, rule or UI text changes, update its cases in [UI-Test-Design.md](UI-Test-Design.md).
