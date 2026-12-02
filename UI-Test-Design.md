@@ -68,7 +68,7 @@ Later commits on both `main` branches change Markdown only, so they didn't deplo
 | Viewports | desktop **1280 × 800** (default), tablet **700 × 1000**, phone **390 × 844**. A case that names no viewport runs at desktop size. |
 | Clean state | Not needed: the suite creates its own users and data. `make reset` in the database repo is never part of a run. |
 
-**Never run the suite against prod.** prod (GCP project `runlist-514701`, https://runlist-ui-894040023319.us-central1.run.app) is on the free tier and holds real data. The suite's setup must **refuse to start** unless the host of both `UI_URL` and `API_URL` is `localhost`, `127.0.0.1`, `music-ui`, `music-ui-prod` or `music-api`.
+**Never run the suite against prod.** prod (GCP, Cloud Run) is on the free tier and holds real data. The suite's setup must **refuse to start** unless the host of both `UI_URL` and `API_URL` is `localhost`, `127.0.0.1`, `music-ui`, `music-ui-prod` or `music-api`.
 
 ## 4. Principles
 

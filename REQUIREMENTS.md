@@ -441,7 +441,7 @@ Configuration comes from environment variables (12-factor), normally in `.env`. 
 | OPS-11 | Actuator exposes `health`, `info` and `metrics`. Liveness and readiness probes are on. Health details are shown to admins only, and `/actuator/info` includes Java, OS and build information. | I |
 | OPS-12 | Make targets: `help`, `env`, `up`, `down`, `logs`, `restart`, `ps`, `build`, `test`, `verify`, `run` and `run-testdb` (a local run on a throwaway Testcontainers database). | I |
 | OPS-13 | After `make reset` in db-postgresql-runlist, the API is restarted so it sets the super user's password again. | I |
-| OPS-15 | Environments: **dev** is the local Docker stack (API on port 8081); **prod** is GCP project `runlist-514701` (free tier), with the API on Cloud Run, internal only. | I |
+| OPS-15 | Environments: **dev** is the local Docker stack (API on port 8081); **prod** is a GCP project (free tier), with the API on Cloud Run, internal only. | I |
 | OPS-16 | CI/CD (GitHub Actions): every push and pull request runs the unit and integration tests; a push to `main` builds the image and deploys it to prod. Only the unit tests gate the deploy for now (TST-04). Pushes that change only Markdown files don't deploy. | I |
 | OPS-14 | The Docker build context contains only the Maven wrapper, `pom.xml` and `src/` (see `.dockerignore`). | I |
 

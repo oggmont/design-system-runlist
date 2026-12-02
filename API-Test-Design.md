@@ -47,7 +47,7 @@ The expected results come from [API-Design.md](API-Design.md) (the contract) and
 | Admin account | `APP_ADMIN_USERNAME` / `APP_ADMIN_PASSWORD`, the same values as the API's `.env` (the seed's super user, `oscargm`, role `admin`). Read from the environment, never committed. Only the `admin` tests need it. |
 | Clean state | `make reset` in the database repo reloads the seed, then restart the API so it sets the super user's password again (OPS-13). The suite must not *need* a reset: it creates its own data (see [Principles](#3-principles)). |
 
-**Never run the suite against prod.** prod (GCP project `runlist-514701`) is on the free tier and holds real data. The suite's setup must **refuse to start** unless the host of `BASE_URL` is `localhost` or `127.0.0.1`.
+**Never run the suite against prod.** prod (GCP, Cloud Run) is on the free tier and holds real data. The suite's setup must **refuse to start** unless the host of `BASE_URL` is `localhost` or `127.0.0.1`.
 
 ## 3. Principles
 
