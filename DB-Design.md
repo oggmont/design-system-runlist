@@ -2,7 +2,7 @@
 
 The database changes behind the web UI ([UI-Design.md](UI-Design.md)) and the API changes it needs ([API-Design.md](API-Design.md), sections marked **(UI)**). This file holds the SQL for each change; the API documents only behavior, and links here for the SQL.
 
-**Status (2026-12-01): implemented.** DB-00 to DB-10 are all in the database project, [db-postgresql-runlist](https://github.com/oggmont/db-postgresql-runlist) (`db/init/01_schema.sql`, folded into the schema rather than kept as migrations), including DB-04's limit of **20 tracks**, and dev and prod run them. Its [data-model.md](https://github.com/oggmont/db-postgresql-runlist/blob/main/docs/data-model.md) describes them as built. The SQL below is the design; where the two differ, the database project's schema is what runs. New changes start here as proposals with the next ID. Each change has an ID (**DB-xx**) that the API spec, the UI spec and the database project refer to.
+**Status (2026-12-01): implemented.** DB-00 to DB-10 are all in the database project, [db-postgresql-runlist](https://github.com/oggmont/db-postgresql-runlist) (`db/init/01_schema.sql`, folded into the schema rather than kept as migrations), including DB-04's limit of **20 tracks**, and dev and prod run them. Its [data-model.md](https://github.com/oggmont/db-postgresql-runlist/blob/main/docs/data-model.md) describes them as built. The SQL below is the design; where the two differ, the database project's schema is what runs. New changes start here as proposals with the next ID. **DB-11** (community seed data) is the first one, **proposed 2026-12-02**, not applied yet. Each change has an ID (**DB-xx**) that the API spec, the UI spec and the database project refer to.
 
 **Contents**
 
@@ -20,6 +20,7 @@ The database changes behind the web UI ([UI-Design.md](UI-Design.md)) and the AP
 - [DB-08 Song search](#db-08-song-search)
 - [DB-09 Indexes for "my playlists"](#db-09-indexes-for-my-playlists)
 - [DB-10 Auth schema for JWT login (API-owned)](#db-10-auth-schema-for-jwt-login-api-owned)
+- [DB-11 Community seed (proposed)](#db-11-community-seed-proposed)
 - [Error mapping](#error-mapping)
 - [Migration order and rollback](#migration-order-and-rollback)
 - [Verification script](#verification-script)
@@ -51,6 +52,7 @@ The database changes behind the web UI ([UI-Design.md](UI-Design.md)) and the AP
 | DB-08 | `track_search` materialized view + `search_tracks(q, limit, offset)` | view, function, indexes | D-08 / G-12 | `GET /tracks?q=` |
 | DB-09 | Indexes for `last_added_at` and `contains_track` | indexes | BR-09, BR-11 / G-07, G-08 | `GET /me/playlists` |
 | DB-10 | `auth` schema: credentials, roles, refresh tokens (JWT login) | reference: owned by the API | D-01, D-11 | `/auth/*`, `POST /users` |
+| DB-11 | **Proposed.** Community seed: 5 sample listeners, 13 public playlists from the existing catalog, 22 favorites | seed data | BR-07 / G-13 | `GET /playlists/random`, `GET /users/{username}/favorites` |
 
 ---
 
@@ -477,6 +479,366 @@ The seed itself holds the super user: `oscargm` (user 1) in `app_user`, with rol
 
 ---
 
+## DB-11 Community seed (proposed)
+
+**Status: proposed 2026-12-02, not applied.** No schema change: seed data only.
+
+**Why.** Discover (S6) and Home's *Playlists to discover* (S3) show public playlists owned by other people (BR-07). The seed has one user, `oscargm`, whose 20 playlists are private because the Spotify export has no favorites (DBO-03). So on a fresh database, and in prod, Discover is empty for `oscargm`, and anyone who signs up finds nothing to discover and no profile to visit. DB-11 adds five sample listeners whose playlists are public, so every screen has something on it.
+
+**What it adds:**
+
+- **5 users**, taken from the design's examples: `ana.garcia`, `ben.carter`, `diego.ramos`, `kenji.watanabe`, `emma.schulz`. Email `<username>@example.com` marks them as seed rows. Each gets an `auth.user_account` row with role `listener` and **no password**, so nobody can log in as them (like `oscargm` before the API sets his password). `sofia.lopez` is left out: it is the sign-up example.
+- **13 playlists**, 2 or 3 per user, 12 to 16 songs each (under the 20-song limit, so the trigger stays on), no song twice in one playlist (BR-11). Themed on the catalog the seed already has: *Road Trip*, *Sobremesa*, *Space Rock*, *Night Drive*, *Fab Four Deep Cuts*, *Boleros*, *Mexican 80s*, *Rock en tu idioma*, *Coding Focus*, *Tokyo Commute*, *Indie Night*, *Festival Mainstage*, *Sunday Morning*. Most names are the ones the wireframes already use.
+- **22 favorites**: every playlist has at least one, so all 13 are **public** through DB-03. Nine have two, so their badge reads "in 2 people's favorites". Users have 3 to 5 favorites each, so their profiles (S8) are full or nearly full.
+- **No new songs.** Every entry is a track already in the catalog, looked up by artist slug, album title and track name (IDs change between seeds). A missing one stops the load and lists itself.
+- **`oscargm` is untouched:** his playlists stay private, and nobody favorites them. Whether the sample users should favorite some of his (which makes those public) is an open question (DBO-08).
+
+**Safe on a live database.** The script only adds. It stops if a real account (one whose email isn't the seed's `@example.com`) already holds one of the five usernames. It skips users and playlists that already exist, and adds songs only to the playlists it created in the same run, so running it twice changes nothing. Favorites are inserted with `WHERE NOT EXISTS`, not `ON CONFLICT`, because the favorite-limit trigger runs before `ON CONFLICT`.
+
+```sql
+BEGIN;
+
+-- The five listeners. email @example.com marks them as seed rows.
+CREATE TEMP TABLE community_user (username, display_name, country_code, bio) ON COMMIT DROP AS
+VALUES
+    ('ana.garcia',     'Ana García',     'MX', 'Road trips and Sunday boleros.'),
+    ('ben.carter',     'Ben Carter',     'GB', 'Prog, psych and anything over seven minutes.'),
+    ('diego.ramos',    'Diego Ramos',    'MX', 'Rock en tu idioma and my mom''s records.'),
+    ('kenji.watanabe', 'Kenji Watanabe', 'JP', 'Headphones on. Focus mode.'),
+    ('emma.schulz',    'Emma Schulz',    'DE', 'Indie nights and festival mornings.');
+
+-- Stop if a real account already holds one of these usernames.
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM app_user u JOIN community_user c USING (username)
+               WHERE u.email <> c.username || '@example.com') THEN
+        RAISE EXCEPTION 'DB-11: a community username belongs to a real account';
+    END IF;
+END $$;
+
+INSERT INTO app_user (username, display_name, email, country_code, bio)
+SELECT username, display_name, username || '@example.com', country_code, bio
+FROM community_user
+ON CONFLICT DO NOTHING;
+
+-- Listeners with no password: they can't log in.
+INSERT INTO auth.user_account (user_id, role)
+SELECT u.user_id, 'listener'
+FROM app_user u JOIN community_user c USING (username)
+ON CONFLICT DO NOTHING;
+
+-- Playlists, at most 20 songs each
+CREATE TEMP TABLE community_playlist (owner, name, description) ON COMMIT DROP AS
+VALUES
+    ('ana.garcia',     'Road Trip',          'Windows down, from Monterrey to the coast.'),
+    ('ana.garcia',     'Sobremesa',          'Long lunches that turn into dinner.'),
+    ('ben.carter',     'Space Rock',         'Pink Floyd and the bands who looked up.'),
+    ('ben.carter',     'Night Drive',        'Neon, synths and an empty motorway.'),
+    ('ben.carter',     'Fab Four Deep Cuts', 'The Beatles, no singles allowed.'),
+    ('diego.ramos',    'Boleros',            'Para la sobremesa del domingo.'),
+    ('diego.ramos',    'Mexican 80s',        'Cassettes from my dad''s glovebox.'),
+    ('diego.ramos',    'Rock en tu idioma',  'De Buenos Aires a Guadalajara.'),
+    ('kenji.watanabe', 'Coding Focus',       'Long tracks, few words.'),
+    ('kenji.watanabe', 'Tokyo Commute',      'Twelve stops, zero small talk.'),
+    ('emma.schulz',    'Indie Night',        'Guitars until the bar closes.'),
+    ('emma.schulz',    'Festival Mainstage', 'Hands up for the drop.'),
+    ('emma.schulz',    'Sunday Morning',     'Coffee, sun on the floor, nowhere to be.');
+
+-- Only playlists that don't exist yet; remember which ones are new.
+CREATE TEMP TABLE community_new (playlist_id INT, name TEXT) ON COMMIT DROP;
+WITH ins AS (
+    INSERT INTO playlist (name, description, owner_id)
+    SELECT p.name, p.description, u.user_id
+    FROM community_playlist p
+    JOIN app_user u ON u.username = p.owner
+    WHERE NOT EXISTS (SELECT 1 FROM playlist x WHERE x.owner_id = u.user_id AND x.name = p.name)
+    RETURNING playlist_id, name
+)
+INSERT INTO community_new SELECT playlist_id, name FROM ins;
+
+-- Songs by artist slug, album title and track name (IDs change between seeds)
+CREATE TEMP TABLE community_entry (playlist TEXT, ord INT, artist TEXT, album TEXT, track TEXT, track_id INT) ON COMMIT DROP;
+INSERT INTO community_entry (playlist, ord, artist, album, track) VALUES
+    ('Road Trip', 1, 'soda-stereo', 'Me Verás Volver (Hits & Más)', 'Persiana Americana'),
+    ('Road Trip', 2, 'cafe-tacvba', 'Re', 'La ingrata'),
+    ('Road Trip', 3, 'the-killers', 'Hot Fuss', 'Mr. Brightside'),
+    ('Road Trip', 4, 'queen', 'Jazz', 'Don''t Stop Me Now'),
+    ('Road Trip', 5, 'zoe', 'Memo Rex Commander y el Corazón Atómico de la Vía Láctea', 'No Me Destruyas'),
+    ('Road Trip', 6, 'santana', 'Ultimate Santana', 'Oye Como Va'),
+    ('Road Trip', 7, 'coldplay', 'Viva La Vida or Death and All His Friends', 'Viva La Vida'),
+    ('Road Trip', 8, 'the-rolling-stones', 'Brown Sugar', 'Brown Sugar'),
+    ('Road Trip', 9, 'jamiroquai', 'Travelling Without Moving (Remastered)', 'Cosmic Girl'),
+    ('Road Trip', 10, 'gorillaz', 'Demon Days', 'Feel Good Inc.'),
+    ('Road Trip', 11, 'molotov', 'Dance And Dense Denso', 'Frijolero'),
+    ('Road Trip', 12, 'daft-punk', 'Random Access Memories', 'Get Lucky'),
+    ('Road Trip', 13, 'led-zeppelin', 'Led Zeppelin II (Remaster)', 'Whole Lotta Love (Remaster)'),
+    ('Road Trip', 14, 'portugal-the-man', 'Woodstock', 'Feel It Still'),
+    ('Road Trip', 15, 'the-beatles', 'Abbey Road', 'Here Comes the Sun'),
+    ('Road Trip', 16, 'soda-stereo', 'Me Verás Volver (Hits & Más)', 'De Música Ligera'),
+
+    ('Sobremesa', 1, 'natalia-lafourcade', 'Hasta la Raíz (Edición Especial)', 'Hasta la Raíz'),
+    ('Sobremesa', 2, 'jorge-drexler', 'Amar la trama', 'La trama y el desenlace'),
+    ('Sobremesa', 3, 'cafe-tacvba', 'Avalancha de éxitos', 'Ojalá que llueva café'),
+    ('Sobremesa', 4, 'juan-gabriel', 'Los Dúo', 'Se Me Olvidó Otra Vez'),
+    ('Sobremesa', 5, 'natalia-lafourcade', 'Hasta la Raíz (Edición Especial)', 'Nunca Es Suficiente'),
+    ('Sobremesa', 6, 'mark-ronson', 'Version', 'Valerie (feat. Amy Winehouse) (Version Revisited)'),
+    ('Sobremesa', 7, 'santana', 'Ultimate Santana', 'Samba Pa Ti'),
+    ('Sobremesa', 8, 'cafe-tacvba', 'Cuatro Caminos', 'Eres'),
+    ('Sobremesa', 9, 'natalia-lafourcade', 'Mujer Divina - Homenaje a Agustín Lara', 'Oración Caribe (with Jorge Drexler)'),
+    ('Sobremesa', 10, 'zoe', 'Memo Rex Commander y el Corazón Atómico de la Vía Láctea', 'Paula'),
+    ('Sobremesa', 11, 'los-angeles-azules', 'Cómo Te Voy a Olvidar ¡Edición de Súper Lujo!', 'El Listón de Tu Pelo'),
+    ('Sobremesa', 12, 'lyle-ritz', 'A Night of Ukulele Jazz/Live At McCabe''s', 'Fly Me To The Moon'),
+
+    ('Space Rock', 1, 'pink-floyd', 'The Piper at the Gates of Dawn', 'Astronomy Domine'),
+    ('Space Rock', 2, 'pink-floyd', 'The Piper at the Gates of Dawn', 'Interstellar Overdrive'),
+    ('Space Rock', 3, 'pink-floyd', 'A Saucerful of Secrets', 'Set the Controls for the Heart of the Sun'),
+    ('Space Rock', 4, 'pink-floyd', 'Meddle', 'One of These Days'),
+    ('Space Rock', 5, 'pink-floyd', 'Meddle', 'Echoes'),
+    ('Space Rock', 6, 'pink-floyd', 'The Dark Side of the Moon', 'Time'),
+    ('Space Rock', 7, 'pink-floyd', 'The Dark Side of the Moon', 'Eclipse'),
+    ('Space Rock', 8, 'pink-floyd', 'Wish You Were Here', 'Shine On You Crazy Diamond (Parts I–V)'),
+    ('Space Rock', 9, 'pink-floyd', 'Wish You Were Here', 'Welcome to the Machine'),
+    ('Space Rock', 10, 'pink-floyd', 'Animals', 'Dogs'),
+    ('Space Rock', 11, 'pink-floyd', 'The Division Bell', 'Marooned'),
+    ('Space Rock', 12, 'muse', 'Black Holes and Revelations', 'Knights of Cydonia'),
+    ('Space Rock', 13, 'jimi-hendrix', 'Axis: Bold As Love', 'Little Wing'),
+    ('Space Rock', 14, 'radiohead', 'OK Computer', 'Subterranean Homesick Alien'),
+    ('Space Rock', 15, 'the-beatles', 'Revolver', 'Tomorrow Never Knows'),
+
+    ('Night Drive', 1, 'daft-punk', 'Random Access Memories', 'Instant Crush'),
+    ('Night Drive', 2, 'tame-impala', 'Currents', 'The Less I Know The Better'),
+    ('Night Drive', 3, 'arctic-monkeys', 'AM', 'Do I Wanna Know?'),
+    ('Night Drive', 4, 'daft-punk', 'Discovery', 'Digital Love'),
+    ('Night Drive', 5, 'gorillaz', 'Plastic Beach', 'On Melancholy Hill'),
+    ('Night Drive', 6, 'jamiroquai', 'High Times: Singles 1992-2006', 'Virtual Insanity'),
+    ('Night Drive', 7, 'disclosure', 'Settle (Special Edition)', 'Latch'),
+    ('Night Drive', 8, 'the-strokes', 'Angles', 'Under Cover of Darkness'),
+    ('Night Drive', 9, 'radiohead', 'In Rainbows', 'Nude'),
+    ('Night Drive', 10, 'calvin-harris', '18 Months', 'Feel So Close (Radio Edit)'),
+    ('Night Drive', 11, 'coldplay', 'X&Y', 'Speed of Sound'),
+    ('Night Drive', 12, 'the-killers', 'Day & Age (Bonus Tracks)', 'Human'),
+    ('Night Drive', 13, 'daft-punk', 'TRON: Legacy', 'Derezzed'),
+    ('Night Drive', 14, 'daft-punk', 'Random Access Memories', 'Giorgio by Moroder'),
+
+    ('Fab Four Deep Cuts', 1, 'the-beatles', 'Rubber Soul', 'Girl'),
+    ('Fab Four Deep Cuts', 2, 'the-beatles', 'Revolver', 'And Your Bird Can Sing'),
+    ('Fab Four Deep Cuts', 3, 'the-beatles', 'Help!', 'I''ve Just Seen a Face'),
+    ('Fab Four Deep Cuts', 4, 'the-beatles', 'A Hard Day''s Night', 'Things We Said Today'),
+    ('Fab Four Deep Cuts', 5, 'the-beatles', 'The Beatles', 'Dear Prudence'),
+    ('Fab Four Deep Cuts', 6, 'the-beatles', 'Revolver', 'For No One'),
+    ('Fab Four Deep Cuts', 7, 'the-beatles', 'Beatles for Sale', 'I''ll Follow the Sun'),
+    ('Fab Four Deep Cuts', 8, 'the-beatles', 'Rubber Soul', 'I''m Looking Through You'),
+    ('Fab Four Deep Cuts', 9, 'the-beatles', 'Sgt. Pepper''s Lonely Hearts Club Band', 'Getting Better'),
+    ('Fab Four Deep Cuts', 10, 'the-beatles', 'Revolver', 'She Said She Said'),
+    ('Fab Four Deep Cuts', 11, 'the-beatles', 'The Beatles', 'Martha My Dear'),
+    ('Fab Four Deep Cuts', 12, 'the-beatles', 'Abbey Road', 'Because'),
+    ('Fab Four Deep Cuts', 13, 'the-beatles', 'Abbey Road', 'Sun King'),
+    ('Fab Four Deep Cuts', 14, 'the-beatles', 'The Beatles', 'Julia'),
+    ('Fab Four Deep Cuts', 15, 'the-beatles', 'Let It Be', 'Two of Us'),
+    ('Fab Four Deep Cuts', 16, 'the-beatles', 'Let It Be', 'I''ve Got a Feeling'),
+
+    ('Boleros', 1, 'jose-jose', 'El triste', 'El triste'),
+    ('Boleros', 2, 'los-angeles-negros', 'Clásicos Latinos', 'Y Volveré (Remastered 1994)'),
+    ('Boleros', 3, 'natalia-lafourcade', 'Mujer Divina - Homenaje a Agustín Lara', 'Piensa en Mí (with Vicentico)'),
+    ('Boleros', 4, 'jose-jose', 'José José', 'Contigo en la Distancia'),
+    ('Boleros', 5, 'juan-gabriel', 'Los Dúo', 'Abrázame Muy Fuerte'),
+    ('Boleros', 6, 'los-angeles-negros', 'A Tu Recuerdo', 'A Tu Recuerdo'),
+    ('Boleros', 7, 'natalia-lafourcade', 'Mujer Divina - Homenaje a Agustín Lara', 'Farolito (with Gilberto Gil)'),
+    ('Boleros', 8, 'jose-jose', 'Sinfónico', 'La Nave del Olvido'),
+    ('Boleros', 9, 'cafe-tacvba', 'Avalancha de éxitos', 'Como te extraño mi amor'),
+    ('Boleros', 10, 'los-angeles-negros', 'Serie De Oro', 'Déjenme Si Estoy Llorando'),
+    ('Boleros', 11, 'natalia-lafourcade', 'Mujer Divina - Homenaje a Agustín Lara', 'Imposible (with León Larregui)'),
+    ('Boleros', 12, 'jose-jose', 'Secretos', 'He renunciado a ti'),
+    ('Boleros', 13, 'juan-gabriel', 'Los Dúo', 'Hasta Que Te Conocí'),
+    ('Boleros', 14, 'natalia-lafourcade', 'Mujer Divina - Homenaje a Agustín Lara', 'María Bonita'),
+
+    ('Mexican 80s', 1, 'jose-jose', 'Amor Amor', 'Amor, Amor'),
+    ('Mexican 80s', 2, 'bronco', 'Salvaje y Tierno', 'Libros Tontos'),
+    ('Mexican 80s', 3, 'jose-jose', 'Gracias', 'Preso'),
+    ('Mexican 80s', 4, 'luis-miguel', 'Soy Como Quiero Ser', 'Ahora Te Puedes Marchar'),
+    ('Mexican 80s', 5, 'jose-jose', 'Mi Vida', 'Desesperado'),
+    ('Mexican 80s', 6, 'los-lobos', 'La Bamba / Charlena', 'La Bamba'),
+    ('Mexican 80s', 7, 'jose-jose', 'Secretos', 'Lo dudo'),
+    ('Mexican 80s', 8, 'bronco', 'Salvaje y Tierno', 'Con Zapatos de Tacón'),
+    ('Mexican 80s', 9, 'jose-jose', 'Reflexiones', 'Payaso'),
+    ('Mexican 80s', 10, 'luis-miguel', 'Busca Una Mujer', 'La Incondicional'),
+    ('Mexican 80s', 11, 'jose-jose', 'Secretos', 'Lágrimas'),
+    ('Mexican 80s', 12, 'bronco', 'Salvaje y Tierno', 'Oro'),
+    ('Mexican 80s', 13, 'jose-jose', 'Promesas', 'Amantes'),
+
+    ('Rock en tu idioma', 1, 'soda-stereo', 'Soda Stereo', 'Por Qué No Puedo Ser Del Jet Set?'),
+    ('Rock en tu idioma', 2, 'caifanes', 'El Nervio Del Volcan', 'Afuera'),
+    ('Rock en tu idioma', 3, 'heroes-del-silencio', 'Senderos De Traición', 'Entre dos tierras'),
+    ('Rock en tu idioma', 4, 'hombres-g', 'La Cagaste... Burt Lancaster', 'Te quiero'),
+    ('Rock en tu idioma', 5, 'maldita-vecindad', 'El Circo', 'Pachuco'),
+    ('Rock en tu idioma', 6, 'soda-stereo', 'Nada Personal', 'Cuando Pase El Temblor'),
+    ('Rock en tu idioma', 7, 'radio-futura', 'La Ley Del Desierto', 'Escuela de Calor'),
+    ('Rock en tu idioma', 8, 'cafe-tacvba', 'Re', 'La ingrata'),
+    ('Rock en tu idioma', 9, 'molotov', 'Dance And Dense Denso', 'Frijolero'),
+    ('Rock en tu idioma', 10, 'gustavo-cerati', 'Bocanada', 'Puente'),
+    ('Rock en tu idioma', 11, 'zoe', 'Rocanlover', 'Veneno'),
+    ('Rock en tu idioma', 12, 'soda-stereo', 'Canción Animal', 'De Música Ligera'),
+    ('Rock en tu idioma', 13, 'gustavo-cerati', 'Ahí Vamos', 'Crimen'),
+    ('Rock en tu idioma', 14, 'cafe-tacvba', 'Cuatro Caminos', 'Eres'),
+
+    ('Coding Focus', 1, 'daft-punk', 'TRON: Legacy', 'The Grid'),
+    ('Coding Focus', 2, 'deadmau5', 'stuff i used to do', 'Long Walk off a Short Pier'),
+    ('Coding Focus', 3, 'pink-floyd', 'The Endless River', 'It''s What We Do'),
+    ('Coding Focus', 4, 'disclosure', 'Settle (Special Edition)', 'Apollo'),
+    ('Coding Focus', 5, 'nicolas-jaar', 'Time For Us', 'Mi Mujer'),
+    ('Coding Focus', 6, 'daft-punk', 'TRON: Legacy', 'Solar Sailer'),
+    ('Coding Focus', 7, 'deadmau5', '4x4=12', 'Some Chords'),
+    ('Coding Focus', 8, 'flume', 'Hyperreal', 'Hyperreal'),
+    ('Coding Focus', 9, 'daft-punk', 'Homework', 'Revolution 909'),
+    ('Coding Focus', 10, 'pink-floyd', 'The Endless River', 'Louder than Words'),
+    ('Coding Focus', 11, 'deadmau5', 'Random Album Title', 'Brazil (2nd Edit)'),
+    ('Coding Focus', 12, 'daft-punk', 'Random Access Memories', 'Contact'),
+    ('Coding Focus', 13, 'daft-punk', 'TRON: Legacy', 'End of Line'),
+
+    ('Tokyo Commute', 1, 'junko-yagami', '黄昏のBAY CITY', '黄昏のBAY CITY'),
+    ('Tokyo Commute', 2, 'daft-punk', 'Discovery', 'One More Time'),
+    ('Tokyo Commute', 3, 'superorganism', 'Superorganism', 'Everybody Wants To Be Famous'),
+    ('Tokyo Commute', 4, 'jamiroquai', 'Travelling Without Moving (Remastered)', 'Cosmic Girl'),
+    ('Tokyo Commute', 5, 'gorillaz', 'Gorillaz', '19-2000'),
+    ('Tokyo Commute', 6, 'kungs', 'Disco Night', 'Disco Night'),
+    ('Tokyo Commute', 7, 'daft-punk', 'Discovery', 'Something About Us'),
+    ('Tokyo Commute', 8, 'earth-wind-fire', 'Raise!', 'Let''s Groove'),
+    ('Tokyo Commute', 9, 'calvin-harris', 'Motion', 'Summer'),
+    ('Tokyo Commute', 10, 'franz-ferdinand', 'Franz Ferdinand', 'Take Me Out'),
+    ('Tokyo Commute', 11, 'the-b-52-s', 'Cosmic Thing', 'Love Shack'),
+    ('Tokyo Commute', 12, 'daft-punk', 'Discovery', 'Voyager'),
+
+    ('Indie Night', 1, 'the-strokes', 'Is This It', 'Last Nite'),
+    ('Indie Night', 2, 'arctic-monkeys', 'Favourite Worst Nightmare', 'Fluorescent Adolescent'),
+    ('Indie Night', 3, 'franz-ferdinand', 'Franz Ferdinand', 'The Dark Of The Matinée'),
+    ('Indie Night', 4, 'the-killers', 'Hot Fuss', 'Somebody Told Me'),
+    ('Indie Night', 5, 'radiohead', 'OK Computer', 'Paranoid Android'),
+    ('Indie Night', 6, 'the-strokes', 'Room On Fire', 'Reptilia'),
+    ('Indie Night', 7, 'arctic-monkeys', 'AM', 'R U Mine?'),
+    ('Indie Night', 8, 'muse', 'Origin of Symmetry', 'Plug in Baby'),
+    ('Indie Night', 9, 'orange-juice', 'Rip It Up', 'I Can''t Help Myself'),
+    ('Indie Night', 10, 'franz-ferdinand', 'You Could Have It So Much Better', 'Do You Want To'),
+    ('Indie Night', 11, 'the-killers', 'Hot Fuss', 'All These Things That I''ve Done'),
+    ('Indie Night', 12, 'coldplay', 'A Rush of Blood to the Head', 'Clocks'),
+    ('Indie Night', 13, 'the-strokes', 'Is This It', 'Someday'),
+    ('Indie Night', 14, 'arctic-monkeys', 'Whatever People Say I Am, That''s What I''m Not', 'When The Sun Goes Down'),
+    ('Indie Night', 15, 'radiohead', 'OK Computer', 'Karma Police'),
+
+    ('Festival Mainstage', 1, 'swedish-house-mafia', 'Until Now', 'Don''t You Worry Child'),
+    ('Festival Mainstage', 2, 'calvin-harris', '18 Months', 'Sweet Nothing (feat. Florence Welch)'),
+    ('Festival Mainstage', 3, 'daft-punk', 'Musique, Vol. 1', 'Harder, Better, Faster, Stronger'),
+    ('Festival Mainstage', 4, 'kygo', 'Cloud Nine', 'Firestone'),
+    ('Festival Mainstage', 5, 'disclosure', 'Settle (Special Edition)', 'When A Fire Starts To Burn'),
+    ('Festival Mainstage', 6, 'alok', 'Never Let Me Go', 'Never Let Me Go'),
+    ('Festival Mainstage', 7, 'deadmau5', '5 years of mau5', 'Aural Psynapse'),
+    ('Festival Mainstage', 8, 'sofi-tukker', 'Drinkee', 'Drinkee'),
+    ('Festival Mainstage', 9, 'calvin-harris', 'One Kiss', 'One Kiss'),
+    ('Festival Mainstage', 10, 'zedd', 'True Colors', 'Papercut'),
+    ('Festival Mainstage', 11, 'kungs', 'More Mess', 'More Mess'),
+    ('Festival Mainstage', 12, 'daft-punk', 'Human After All', 'Robot Rock'),
+    ('Festival Mainstage', 13, 'disclosure', 'Settle (Special Edition)', 'You & Me (Flume Remix)'),
+    ('Festival Mainstage', 14, 'lp-giobbi', 'Meet Again', 'Meet Again'),
+
+    ('Sunday Morning', 1, 'the-beatles', 'Abbey Road', 'Here Comes the Sun'),
+    ('Sunday Morning', 2, 'elliott-smith', 'Either/Or', 'Between The Bars'),
+    ('Sunday Morning', 3, 'natalia-lafourcade', 'Hasta la Raíz (Edición Especial)', 'Mi Lugar Favorito'),
+    ('Sunday Morning', 4, 'dave-brubeck', 'Dave Brubeck''s Greatest Hits', 'Take Five'),
+    ('Sunday Morning', 5, 'radiohead', 'OK Computer', 'No Surprises'),
+    ('Sunday Morning', 6, 'amy-winehouse', 'Lioness: Hidden Treasures', 'The Girl From Ipanema'),
+    ('Sunday Morning', 7, 'coldplay', 'Parachutes', 'Trouble'),
+    ('Sunday Morning', 8, 'bee-gees', 'Timeless - The All-Time Greatest Hits', 'How Deep Is Your Love'),
+    ('Sunday Morning', 9, 'pink-floyd', 'Atom Heart Mother', 'Fat Old Sun'),
+    ('Sunday Morning', 10, 'the-beatles', 'Rubber Soul', 'In My Life'),
+    ('Sunday Morning', 11, 'george-harrison', 'Cloud Nine', 'Got My Mind Set on You'),
+    ('Sunday Morning', 12, 'lyle-ritz', 'A Night of Ukulele Jazz/Live At McCabe''s', 'Bluesette');
+
+UPDATE community_entry e
+SET track_id = (SELECT min(t.track_id)
+                FROM artist ar
+                JOIN album al ON al.artist_id = ar.artist_id
+                JOIN track t  ON t.album_id = al.album_id
+                WHERE ar.slug = e.artist AND al.title = e.album AND t.name = e.track);
+
+DO $$
+DECLARE missing TEXT;
+BEGIN
+    SELECT string_agg(format('%s #%s (%s / %s / %s)', playlist, ord, artist, album, track), E'\n')
+    INTO missing FROM community_entry WHERE track_id IS NULL;
+    IF missing IS NOT NULL THEN
+        RAISE EXCEPTION E'DB-11: songs not in the catalog:\n%', missing;
+    END IF;
+END $$;
+
+-- Songs go only into the playlists this run created
+INSERT INTO playlist_track (playlist_id, track_id)
+SELECT n.playlist_id, e.track_id
+FROM community_entry e
+JOIN community_new n ON n.name = e.playlist
+ORDER BY n.playlist_id, e.ord;
+
+-- Favorites: each playlist has at least one, so all 13 are public (DB-03).
+-- No ON CONFLICT: the limit trigger runs before it.
+CREATE TEMP TABLE community_favorite (username, owner, playlist) ON COMMIT DROP AS
+VALUES
+    ('ana.garcia',     'ana.garcia',     'Road Trip'),
+    ('ana.garcia',     'ana.garcia',     'Sobremesa'),
+    ('ana.garcia',     'diego.ramos',    'Boleros'),
+    ('ana.garcia',     'diego.ramos',    'Mexican 80s'),
+    ('ana.garcia',     'ben.carter',     'Night Drive'),
+    ('ben.carter',     'ben.carter',     'Space Rock'),
+    ('ben.carter',     'ben.carter',     'Night Drive'),
+    ('ben.carter',     'ben.carter',     'Fab Four Deep Cuts'),
+    ('ben.carter',     'kenji.watanabe', 'Coding Focus'),
+    ('diego.ramos',    'diego.ramos',    'Boleros'),
+    ('diego.ramos',    'diego.ramos',    'Mexican 80s'),
+    ('diego.ramos',    'diego.ramos',    'Rock en tu idioma'),
+    ('diego.ramos',    'ana.garcia',     'Road Trip'),
+    ('diego.ramos',    'ben.carter',     'Space Rock'),
+    ('kenji.watanabe', 'kenji.watanabe', 'Coding Focus'),
+    ('kenji.watanabe', 'kenji.watanabe', 'Tokyo Commute'),
+    ('kenji.watanabe', 'emma.schulz',    'Festival Mainstage'),
+    ('emma.schulz',    'emma.schulz',    'Indie Night'),
+    ('emma.schulz',    'emma.schulz',    'Festival Mainstage'),
+    ('emma.schulz',    'emma.schulz',    'Sunday Morning'),
+    ('emma.schulz',    'ben.carter',     'Fab Four Deep Cuts'),
+    ('emma.schulz',    'kenji.watanabe', 'Tokyo Commute');
+
+INSERT INTO playlist_follow (user_id, playlist_id)
+SELECT fan.user_id, p.playlist_id
+FROM community_favorite f
+JOIN app_user fan   ON fan.username = f.username
+JOIN app_user owner ON owner.username = f.owner
+JOIN playlist p     ON p.owner_id = owner.user_id AND p.name = f.playlist
+WHERE NOT EXISTS (SELECT 1 FROM playlist_follow x WHERE x.user_id = fan.user_id AND x.playlist_id = p.playlist_id);
+
+-- Start the new playlists at version 1, like the rest of the seed
+UPDATE playlist SET version = 1 WHERE playlist_id IN (SELECT playlist_id FROM community_new) AND version <> 1;
+
+COMMIT;
+```
+
+**Where it goes:**
+
+- **db-postgresql-runlist, for dev and fresh loads:** a new section 6 at the end of `db/init/02_data.sql`, before its version reset and `REFRESH`, without its own `BEGIN`/`COMMIT` (the file is one transaction). Then update `verify.sql` (`app_user` 6, `auth.user_account` 6, `playlist` 33, `playlist_follow` 22, `playlist_track` 2492), `docs/data-model.md` (*About the data*) and the README's seed description. The `playlist_track` total doesn't count the per-playlist limit's exception, which stays at the 20 Spotify playlists.
+- **Prod, without a reset:** a reset deletes what people did in the app, so run the script as it is above, on the VM: back up first (the workflow's `backup` action), then `gcloud compute ssh runlist-db --zone us-central1-a --tunnel-through-iap --command 'sudo docker exec -i runlist-postgres psql -U music -d music_db -v ON_ERROR_STOP=1' < db11_community.sql`. Accounts signed up in prod don't matter, unless one took one of the five usernames: then the script stops and changes nothing.
+- **API and UI:** no change. `random_playlists` and the profile endpoints read the new rows as they are.
+
+**Checked** on a throwaway database loaded from today's `db/init` (2026-12-02): every song resolved; 13 playlists of 12 to 16 songs, all public; follower counts 1 or 2; favorites per user 3 to 5; `random_playlists(<oscargm>, 50)` returns 13; the visibility invariant (last query of the [Verification script](#verification-script)) returns no rows; a second run changes nothing; with `ana.garcia` given another email the script stops at the guard.
+
+**Verify** after applying:
+
+```sql
+SELECT u.username, p.name, p.visibility, p.follower_count,
+       (SELECT count(*) FROM playlist_track t WHERE t.playlist_id = p.playlist_id) AS songs
+FROM playlist p JOIN app_user u ON u.user_id = p.owner_id
+WHERE u.email LIKE '%@example.com'
+ORDER BY p.playlist_id;                     -- expect: 13 rows, all public, songs 12–16
+```
+
+**Undo:** `DELETE FROM app_user WHERE username IN ('ana.garcia','ben.carter','diego.ramos','kenji.watanabe','emma.schulz') AND email LIKE '%@example.com';` The cascades remove their accounts, playlists, songs and favorites, and DB-03 makes nothing else change, except that **a real person who favorited one of these playlists loses that favorite**.
+
+---
+
 ## Error mapping
 
 The API translates these database errors by SQLSTATE and constraint name. These rows extend [Mapping database errors to HTTP](API-Design.md#mapping-database-errors-to-http).
@@ -610,3 +972,5 @@ The last query is also a good permanent check for the database project's `make v
 | DBO-05 | `unlisted` and `share_token` stay unused until share links for private playlists exist (UI-Design.md, Future extensions). Keep the lookup value, or drop it then. |
 | DBO-07 | Seed playlists with more than 20 tracks (DB-04): all 20 of them, kept and closed to new tracks. If the seed should obey the limit, trim each one to its first 20 entries and remove the exception from `make verify`. |
 | DBO-06 | Duplicate tracks in a playlist (UI-Design.md Q-05): if they're forbidden, add `UNIQUE (playlist_id, track_id)` to `playlist_track`, after removing existing duplicates. |
+| DBO-08 | DB-11: should the sample users also favorite some of `oscargm`'s playlists? That makes those playlists public (visible to anyone, in Discover and on the sample profiles) and shows how a seed playlist over 20 songs looks to others. It would also answer API-Test-Design.md Q-T-06 (a public source over 20 tracks to copy). Default: no, his library stays private. |
+| DBO-09 | DB-11: should the sample profiles say they are samples (for example a bio that starts with "Sample listener ·")? Prod has real sign-ups, so people may take them for real accounts. Default in the script: plain bios. |

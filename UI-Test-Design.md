@@ -174,7 +174,7 @@ The UI has no admin screens and no collaborator screens in v1. Who can do what o
 
 ## 7. Locators
 
-The build has no `data-testid` attributes. Locate elements by **role and accessible name** (or label text), which the design requires anyway (WCAG 2.2 AA). These are stable across builds; CSS class names are not.
+The build in prod has no `data-testid` attributes. Locate elements by **role and accessible name** (or label text), which the design requires anyway (WCAG 2.2 AA). These are stable across builds; CSS class names are not. The next UI build adds `data-testid`s to **text without a role or name** only (badges, meta lines, counts, song cells, toasts), for reading that text; controls are still located by role and name ([Q-UT-04](#14-open-questions)).
 
 | Element | Locator (role · accessible name, or label) |
 |---|---|
@@ -880,7 +880,7 @@ P3. Run [axe-core](https://github.com/dequelabs/axe-core) (axe-selenium-python, 
 | D-UT-01 | Rate limit message | nginx answers `429` with HTML, so Login and Sign up show `Request failed with status 429` instead of the design's tone. | That text (UT-AUTH-01-L1) until [Q-UT-01](#14-open-questions) is answered. |
 | D-UT-02 | `/playlists/abc` | A non-numeric ID gets the API's `400`, which the page shows as a load error instead of not found. | The load error (UT-PL-02-N4) until [Q-UT-02](#14-open-questions) is answered. |
 | D-UT-03 | Q-09: deleting a playlist others have as a favorite | Built as the design's default: one confirmation that says how many people lose it. | UT-PL-06-H3. |
-| D-UT-04 | Examples | The design's people and playlists (ana.garcia, *Road Trip*) aren't in the dev data. | Tests create their own users with the same display names ([§5.2](#52-users-and-playlists)). |
+| D-UT-04 | Examples | The design's people and playlists (ana.garcia, *Road Trip*) aren't in the dev data. [DB-11](DB-Design.md#db-11-community-seed-proposed) (proposed) would add five of them with 13 public playlists, but without passwords, so they can't be fixtures. Random content is asserted by shape, so the cases don't change; UT-DISC-01-H5 (13+ public playlists) would no longer need helper users. | Tests create their own users with the same display names ([§5.2](#52-users-and-playlists)). |
 
 ## 14. Open questions
 
@@ -889,7 +889,7 @@ P3. Run [axe-core](https://github.com/dequelabs/axe-core) (axe-selenium-python, 
 | Q-UT-01 | What should Login and Sign up say when nginx rate-limits them (`429`)? Proposal: "Too many attempts. Wait a minute and try again." (UI-Design.md Q-11) | `Request failed with status 429` |
 | Q-UT-02 | Should `/playlists/{not a number}` show the not-found state? (UI-Design.md Q-12) | The load error |
 | Q-UT-03 | Can a collaborator favorite a private playlist they can open (BR-05 says public only)? | Not tested |
-| Q-UT-04 | Add `data-testid` attributes? Not needed today: every control in §7 has a role and a name. Revisit if a locator turns out ambiguous. | Locators by role and name |
+| Q-UT-04 | Add `data-testid` attributes? **Answered 2026-12-02:** yes, on text without a role or name, never on controls. The TestCafe suite added them to ui-react-runlist (the list and the rule are in test-ui-testcafe `docs/SELECTORS.md`); they're not deployed yet. | Controls by role and name; that text by `data-testid` once deployed |
 
 ---
 

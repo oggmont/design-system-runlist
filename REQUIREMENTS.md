@@ -502,6 +502,20 @@ Where the implementation still departs from API-Design.md. Earlier rows (the tok
 |---|---|---|
 | Short password at sign-up | `422 weak_password` | `422 validation_failed` with `details` on `password`: the request's own validation (8 to 72 characters) runs before the password policy, so `weak_password` is only returned by `PUT /me/password` and `PUT /admin/users/{username}/password`. |
 
+The API test suites built from [API-Test-Design.md](API-Test-Design.md) (test-restapi-java, -javascript, -python, -robot) found the differences below on dev on 2026-12-01. Each suite's `docs/FINDINGS.md` lists them under the same IDs (F-01 to F-10) and keeps a known-issue test for each. Fix the API or change the design, then close the row here and in the suites. F-07 is an open question rather than a difference: [Q-T-04](API-Test-Design.md#12-open-questions).
+
+| Topic | API-Design.md | restapi-spring-runlist |
+|---|---|---|
+| Refresh token lifetime field (F-01) | `refresh_expires_in` | `refresh_token_expires_in`. Same value (`1209600`). |
+| Over-long refresh token (F-02) | Unknown token → `401 invalid_grant` | `refresh_token` over 200 characters → `422 validation_failed`. So an access token sent by mistake gets `422`. The 200 limit isn't in the design. |
+| Wrong-type paging values (F-03) | `?limit=abc` → `400` | `422 validation_failed` on the 15 paged lists. Other wrong-type query values, and `limit` on the two `/random` endpoints, do answer `400`. |
+| Unknown route or wrong method, no token (F-04) | `404` / `405` | `401`: the security filter runs before routing. With a token, `404` / `405` as designed. If hiding the routes is intended, write it into *Errors*. |
+| Refused CORS preflight (F-05) | Every error uses the envelope | `403` with the plain-text body `Invalid CORS request`. Browsers don't show it; prod has no CORS (same origin). |
+| Collaborator list without a token (F-06) | `401 unauthorized` | Treated as a public read: `403` on a public playlist, `404` on a private one. |
+| Default order of `GET /me/following/playlists` (F-08) | `followed_at`, oldest first | Newest first, while `GET /users/{username}/favorites` returns the same favorites oldest first. The UI asks for `?sort=name`, so it isn't affected. |
+| `release_year` with `release_date` (F-09) | A mismatch is `422` | Accepted (`201`); `release_year` is taken from `release_date` and the value sent is ignored. |
+| Two primary genres on an album (F-10) | `422 multiple_primary_genres` | `422 primary_genre_required`, the same code as zero primary genres. |
+
 ## 25. Open items
 
 | ID | Item | Source |

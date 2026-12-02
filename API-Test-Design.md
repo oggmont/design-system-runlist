@@ -1466,7 +1466,7 @@ API-Design.md describes the implemented contract, and [REQUIREMENTS.md §24](REQ
 |---|---|---|---|
 | D-T-01 | Short password at sign-up | API-Design.md says `422 weak_password`; the API answers `422 validation_failed` with `details` on `password` (REQUIREMENTS.md §24). | Status `422` and field `password`; the code is asserted only after the two agree. |
 | D-T-02 | `If-Match` on `PATCH` / `DELETE /playlists/{id}` | Optional: checked only when sent. Track-list writes require it (`428`). | As described (T-PL-03 H2, T-PLT-03 P2). |
-| D-T-03 | Examples in the design | API-Design.md's examples (ana.garcia, *Road Trip* = playlist 20, Abbey Road = album 359) are illustrative and come from an earlier seed. **The current dev seed (db-postgresql-runlist) has one user, `oscargm`, with 20 private playlists, and no social data.** | Tests create their own users and playlists, and resolve catalog IDs by slug ([§4](#4-test-data-and-fixtures)). |
+| D-T-03 | Examples in the design | API-Design.md's examples (ana.garcia, *Road Trip* = playlist 20, Abbey Road = album 359) are illustrative and come from an earlier seed. **The current dev seed (db-postgresql-runlist) has one user, `oscargm`, with 20 private playlists, and no social data.** [DB-11](DB-Design.md#db-11-community-seed-proposed) (proposed) would add five of the example users with public playlists; they have no password, so tests still can't use them as fixtures. | Tests create their own users and playlists, and resolve catalog IDs by slug ([§4](#4-test-data-and-fixtures)). |
 | D-T-04 | Seed playlists over the limit | All 20 seed playlists hold more than 20 tracks, but they're private and owned by `oscargm`, who already owns 20. | They aren't used as fixtures (see Q-T-06). |
 
 ## 12. Open questions
@@ -1478,9 +1478,9 @@ Behaviors the contract doesn't state. Each test above uses the expectation shown
 | Q-T-01 | `PATCH /me` with `{}`: `200` unchanged, or `422`? | `200`, unchanged |
 | Q-T-02 | ~~Unfavorite a playlist that doesn't exist.~~ Closed 2026-12-01: the API answers `404` for a playlist the caller can't view and never had as a favorite (restapi-spring-runlist README). | `404` |
 | Q-T-03 | `DELETE /playlists/{id}/tracks?track_id=` for a track not in the playlist: `200` with `removed` 0, or `404`? Does the version change? | `200`, `removed` 0 |
-| Q-T-04 | `DELETE /playlists/{id}/collaborators/{username}` for a user who isn't a collaborator: `404` or `204`? | `404` |
+| Q-T-04 | `DELETE /playlists/{id}/collaborators/{username}` for a user who isn't a collaborator: `404` or `204`? The API answers `204` (suites' finding F-07), like the other idempotent deletes; the suites propose closing this with `204`. | `404` |
 | Q-T-05 | Unknown filter values on catalog lists (`?type=bogus` on `/artists` and `/artists/{slug}/albums`, an unknown `?genre=`): `422`, or `200` with no items? | Either; the test records which. |
-| Q-T-06 | `POST /playlists/{id}/copy` of a source over 20 tracks (`422 playlist_full`) can't be reached by a test: the only such playlists are the seed's 20, which are private and owned by `oscargm`, who already owns 20 (so `playlist_limit_reached` may come first). Add a public seed playlist over 20 tracks, or drop the case? | Not tested |
+| Q-T-06 | `POST /playlists/{id}/copy` of a source over 20 tracks (`422 playlist_full`) can't be reached by a test: the only such playlists are the seed's 20, which are private and owned by `oscargm`, who already owns 20 (so `playlist_limit_reached` may come first). Add a public seed playlist over 20 tracks, or drop the case? DB-11's sample playlists are all under 20 songs; DB-Design.md DBO-08 would make some of `oscargm`'s public, which answers this. | Not tested |
 | Q-T-07 | `POST /admin/songs/{id}/credits` needs a song the tests own. Does `POST /admin/albums/{id}/tracks` without `song_id` create one? If not, the happy path changes seed data and should only run right after `make reset`. | Uses a song from T-ADM-04 if one is created; otherwise skipped |
 | Q-T-08 | ~~Bad token on a public endpoint.~~ Closed 2026-12-01: API-Design.md now says a token that is sent is always checked. | `401 invalid_token` |
 
