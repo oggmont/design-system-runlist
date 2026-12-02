@@ -483,7 +483,7 @@ Configuration comes from environment variables (12-factor), normally in `.env`. 
 | TECH-01 | Spring Boot 4.1 (4.1.2), Spring Framework 7, Spring Security 7, Java 25, Maven through the wrapper (`./mvnw`). | I |
 | TECH-02 | Dependencies: Spring Web MVC, Validation, Security, OAuth2 Resource Server (Nimbus JWT), JDBC, Flyway (with `flyway-database-postgresql`), the PostgreSQL driver, Actuator, springdoc-openapi 3.2.0; for tests, Testcontainers (JUnit Jupiter and PostgreSQL) and the Spring Boot test starters. | I |
 | TECH-03 | Jackson 3 (`tools.jackson.*`) for the API. springdoc still uses Jackson 2, so it gets its own snake_case model resolver. | I |
-| TECH-04 | JDK 25 is required for local builds. On this machine it is Temurin 25 in `~/.jdks/jdk-25.0.5+8`, with `JAVA_HOME` set before Maven commands; the system default stays Java 19. | I |
+| TECH-04 | JDK 25 is required for local builds: point `JAVA_HOME` at one before Maven commands when the system default is older. | I |
 | TECH-05 | Packages by feature: `auth`, `account`, `user`, `playlist`, `library`, `follow`, `catalog`, `search`, `reference`, `admin`, plus `common` and `config`. | I |
 | TECH-06 | Layers: controller (HTTP) → service (rules, transactions) → repository (SQL). Pure catalog reads go controller → repository. | I |
 | TECH-07 | Errors are thrown as `ApiException` (factories for 400, 401, 403, 404, 409, 412, 422 and 428). Constraint violations propagate to `DatabaseErrors`. | I |
@@ -502,7 +502,7 @@ Where the implementation still departs from API-Design.md. Earlier rows (the tok
 |---|---|---|
 | Short password at sign-up | `422 weak_password` | `422 validation_failed` with `details` on `password`: the request's own validation (8 to 72 characters) runs before the password policy, so `weak_password` is only returned by `PUT /me/password` and `PUT /admin/users/{username}/password`. |
 
-The API test suites built from [API-Test-Design.md](API-Test-Design.md) (test-restapi-java, -javascript, -python, -robot) found the differences below on dev on 2026-12-01. Each suite's `docs/FINDINGS.md` lists them under the same IDs (F-01 to F-10) and keeps a known-issue test for each. **Fixed on 2026-12-02 in restapi-spring-runlist's working tree, not deployed yet:** F-01, F-02, F-03, F-05, F-06, F-08, F-09 and F-10, each with a test in `DesignFindingsIT`. Once deployed, remove those rows here and the suites' known-issue markers. F-04 is still open (a decision: is hiding routes from anonymous callers intended?). F-07 was a question, answered with `204` ([Q-T-04](API-Test-Design.md#12-open-questions)).
+The API test suites built from [API-Test-Design.md](API-Test-Design.md) (test-restapi-java, -javascript, -python, -robot) found the differences below on dev on 2026-12-01. Each suite's `docs/FINDINGS.md` lists them under the same IDs (F-01 to F-10) and keeps a known-issue test for each. **Fixed on 2026-12-02 in restapi-spring-runlist's working tree, not deployed yet:** F-01, F-02, F-03, F-05, F-06, F-08, F-09 and F-10, each with a test in `DesignFindingsIT`. The four API suites already run them as plain tests (markers removed the same day, verified on dev); remove the rows here once the API is deployed. F-04 is still open (a decision: is hiding routes from anonymous callers intended?). F-07 was a question, answered with `204` ([Q-T-04](API-Test-Design.md#12-open-questions)).
 
 | Topic | API-Design.md | restapi-spring-runlist |
 |---|---|---|

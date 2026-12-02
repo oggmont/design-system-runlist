@@ -214,7 +214,7 @@ Runlist has two environments. **Use dev for everything except real use**, so pro
 
 | Environment | Where it runs | What it's for |
 |---|---|---|
-| **dev** | Docker on the owner's Mac (not GCP): the database (db-postgresql-runlist, `make up`), the API (restapi-spring-runlist, `make up`, http://localhost:8081) and the UI (ui-react-runlist, `make up`, http://localhost:5173) | Development, testing, trying changes, demos, end-to-end and load tests. Free; use it as much as you like. |
+| **dev** | Docker on your own machine (not GCP): the database (db-postgresql-runlist, `make up`), the API (restapi-spring-runlist, `make up`, http://localhost:8081) and the UI (ui-react-runlist, `make up`, http://localhost:5173) | Development, testing, trying changes, demos, end-to-end and load tests. Free; use it as much as you like. |
 | **prod** | GCP project `runlist-514701` (free tier): the UI at https://runlist-ui-894040023319.us-central1.run.app, the API on Cloud Run (internal only), PostgreSQL on the e2-micro VM `runlist-db` | Real use, a few sessions a week. |
 
 Rules for prod:
@@ -230,20 +230,39 @@ This repository is documentation only and isn't deployed. The environments apply
 
 ## Related repositories
 
-This repository is the design. The database, the REST API and the web UI are implemented in three other repositories:
+Runlist is twelve repositories: this design, the three layers that implement it, and eight test suites built from the test designs. Clone them side by side (each one finds its siblings as `../<name>`):
 
-| Layer | Repository | Local clone (next to this repo) | What it owns |
+```
+src/
+├── design-system-runlist      the design (this repo)
+├── db-postgresql-runlist      PostgreSQL: schema, seed, GCP deployment
+├── restapi-spring-runlist     REST API: Spring Boot
+├── ui-react-runlist           web UI: React
+├── test-restapi-*             API test suites (5)
+└── test-ui-*                  UI end-to-end suites (3)
+```
+
+**The platform**
+
+| Layer | Repository | Stack | What it owns |
 |---|---|---|---|
-| Database | [oggmont/db-postgresql-runlist](https://github.com/oggmont/db-postgresql-runlist) | `../db-postgresql-runlist` | The PostgreSQL schema, views, functions, triggers and seed data. |
-| REST API | [oggmont/restapi-spring-runlist](https://github.com/oggmont/restapi-spring-runlist) | `../restapi-spring-runlist` | The Spring Boot implementation of [API-Design.md](API-Design.md), and its own `auth` schema. |
-| Web UI | [oggmont/ui-react-runlist](https://github.com/oggmont/ui-react-runlist) | `../ui-react-runlist` | The React implementation of [UI-Design.md](UI-Design.md) and the [mockups](ui/mockups/index.html) (*Runlist*), built with Vite. It calls the REST API. |
+| Design | [design-system-runlist](https://github.com/oggmont/design-system-runlist) | Markdown, HTML mockups | The API contract, the UI, the database changes, the requirements and both test designs (this repo). |
+| Database | [db-postgresql-runlist](https://github.com/oggmont/db-postgresql-runlist) | PostgreSQL 17, Docker | The schema, views, functions, triggers and seed data, and the GCP deployment of the whole platform (`deploy/gcp/`). |
+| REST API | [restapi-spring-runlist](https://github.com/oggmont/restapi-spring-runlist) | Java 25, Spring Boot 4, Flyway | The implementation of [API-Design.md](API-Design.md): JWT login with roles, and its own `auth` schema. |
+| Web UI | [ui-react-runlist](https://github.com/oggmont/ui-react-runlist) | React 19, Vite, TanStack Query, Radix | The implementation of [UI-Design.md](UI-Design.md) and the [mockups](ui/mockups/index.html), on desktop, tablet and phone. It calls the REST API. |
 
-The test designs are built as eight test suites, in private repositories cloned next to this one. They run against **dev** only, and each keeps a `docs/FINDINGS.md` of where the build differs from the design:
+**The test suites.** Each runs against the local dev stack only (it refuses any other host), creates and deletes its own data, and has a manual GitHub Actions pipeline that starts the whole stack in the runner. Where the build differs from the design, the test keeps asserting the design and is tracked as a known issue in its `docs/FINDINGS.md`; `docs/COVERAGE.md` maps every design case to its test.
 
-| Built from | Repositories |
-|---|---|
-| [API-Test-Design.md](API-Test-Design.md) | `test-restapi-java` (JUnit, REST Assured), `test-restapi-javascript` (node:test), `test-restapi-python` (pytest, Tavern), `test-restapi-robot` (Robot Framework), `test-restapi-postman` (Postman, Newman) |
-| [UI-Test-Design.md](UI-Test-Design.md) | `test-ui-selenium` (Java, JUnit), `test-ui-testcafe`, `test-ui-cypress` |
+| Suite | Repository | Stack | Built from |
+|---|---|---|---|
+| API | [test-restapi-java](https://github.com/oggmont/test-restapi-java) | Java, JUnit 6, REST Assured, JSON Schema, Allure 3 | [API-Test-Design.md](API-Test-Design.md): all 536 cases |
+| API | [test-restapi-javascript](https://github.com/oggmont/test-restapi-javascript) | Node.js built-ins only: `node:test`, `fetch`, `node:assert`; Ajv, Allure 3 | the same 536 cases |
+| API | [test-restapi-python](https://github.com/oggmont/test-restapi-python) | Python, pytest, Tavern (YAML), JSON Schema, Allure 3 | the same 536 cases |
+| API | [test-restapi-robot](https://github.com/oggmont/test-restapi-robot) | Robot Framework (Gherkin), pabot, JSON Schema, Allure 3 | the same 536 cases |
+| API | [test-restapi-postman](https://github.com/oggmont/test-restapi-postman) | Postman collection, Newman | every endpoint, happy paths only |
+| UI | [test-ui-selenium](https://github.com/oggmont/test-ui-selenium) | Java, JUnit 6, Selenium 4, Page Objects, axe-core, Allure 3 | [UI-Test-Design.md](UI-Test-Design.md): all 256 cases |
+| UI | [test-ui-testcafe](https://github.com/oggmont/test-ui-testcafe) | TestCafe, JavaScript, Testing Library, axe-core, Allure 3 | the same 256 cases |
+| UI | [test-ui-cypress](https://github.com/oggmont/test-ui-cypress) | Cypress, JavaScript, Testing Library, axe-core, Allure 3 | the same 256 cases |
 
 **How design changes reach them:**
 - When a design change here affects the database, the API or the UI, it comes with a **proposed change written in this repo**, where applicable:
@@ -252,6 +271,7 @@ The test designs are built as eight test suites, in private repositories cloned 
   - for the UI, the rules, screens and decisions in [UI-Design.md](UI-Design.md) and the [mockups](ui/mockups/index.html).
 - The other repositories are **not changed as part of a design change**; it's usually better to leave them alone. They are updated from these proposals later, on purpose.
 - Any change in those repositories (edits, migrations, commits, pull requests) needs the owner's **permission first**, each time.
+- A test suite changes with its test design: a new or changed case here (T-xx, UT-xx) is built there, and the suite's coverage check reports any case without a test.
 
 ---
 
