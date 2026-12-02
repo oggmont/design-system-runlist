@@ -50,7 +50,7 @@ The cases describe the build running in prod on **2026-12-01**:
 
 | Layer | Repository | Commit deployed | Deployed |
 |---|---|---|---|
-| Web UI | ui-react-runlist | `62521a9` *Reload once when a deploy replaced the build under an open tab* | 2026-11-14 (CI/CD run 43591280889) |
+| Web UI | ui-react-runlist | `aa6bc64` *Add selectors for automation* (`data-testid`s only; the behavior is `62521a9`'s) | 2026-12-02 (CI/CD run 46870007627) |
 | REST API | restapi-spring-runlist | `7a59337` *Harden the GCP deployment* | 2026-11-14 |
 
 Later commits on both `main` branches change Markdown only, so they didn't deploy and the code at `main` is the code in prod. Run the suite against `main` in dev. When a new UI build changes behavior, update the cases here in the same change as [UI-Design.md](UI-Design.md).
@@ -107,7 +107,7 @@ Users are created with `POST /users` and their emails are `<username>@example.co
 | `fan` | `t{run}.fan` | Ben Carter | run | Has `pl_public` and `pl_fanned` as favorites. |
 | `stranger` | `t{run}.stranger` | Kenji Watanabe (no country) | run | No relation to any fixture playlist. |
 | `editor`, `viewer` | `t{run}.editor`, `t{run}.viewer` | Diego Ramos, Sofía López | run | Collaborators on `pl_shared` (API only; the UI has no collaborator screens). Only for `collab` cases. |
-| `admin` | `APP_ADMIN_USERNAME` | (seed) | – | The seed's `oscargm`: owns 20 private playlists, each over 20 songs. Read-only, `seed` cases only. |
+| `admin` | `APP_ADMIN_USERNAME` | (seed) | – | The seed's `oscargm`: owns 20 playlists, each over 20 songs; 6 of them are public because the seed's community listeners favorite them (DB-11), the other 14 private. Read-only, `seed` cases only. |
 | `fresh` | `t{run}.f<n>` | Sofía López | case | A new user for one case. Most cases that change something use one. A second one in the same case, `fresh2`, is named Diego Ramos. |
 
 | Fixture | Name | Owner | Songs | State |
@@ -174,7 +174,7 @@ The UI has no admin screens and no collaborator screens in v1. Who can do what o
 
 ## 7. Locators
 
-The build in prod has no `data-testid` attributes. Locate elements by **role and accessible name** (or label text), which the design requires anyway (WCAG 2.2 AA). These are stable across builds; CSS class names are not. The next UI build adds `data-testid`s to **text without a role or name** only (badges, meta lines, counts, song cells, toasts), for reading that text; controls are still located by role and name ([Q-UT-04](#14-open-questions)).
+Locate elements by **role and accessible name** (or label text), which the design requires anyway (WCAG 2.2 AA). These are stable across builds; CSS class names are not. Since build `aa6bc64` (2026-12-02), **text without a role or name** (badges, meta lines, counts, song cells, toasts) also carries a `data-testid`, for reading that text (test-ui-testcafe `docs/SELECTORS.md`); controls are still located by role and name ([Q-UT-04](#14-open-questions)).
 
 | Element | Locator (role · accessible name, or label) |
 |---|---|
@@ -182,7 +182,7 @@ The build in prod has no `data-testid` attributes. Locate elements by **role and
 | Sign-up fields | labels `Name`, `Username`, `Email`, `Password`, `Country (optional)` (a `<select>`); button `Create account` |
 | Field error | the element named by the input's `aria-describedby` (the input has `aria-invalid="true"`) |
 | Form banner | `role="alert"` inside the form |
-| Header (signed in) | link `Runlist, Home`; `navigation` `Main` with links `Home`, `Songs`, `Discover`; button `New playlist`; button `Account menu` → `menu` with `menuitem` `My profile`, `Log out` |
+| Header (signed in) | link `Runlist, Home`; `navigation` `Main` with links `Home`, `Songs`, `Discover`; button `New playlist`; button whose name starts with `Account menu` (it's `Account menu, {initials}` from the next build, D-17: match `/^Account menu/`) → `menu` with `menuitem` `My profile`, `Log out` |
 | Header (signed out) | link `Runlist`; links `Log in`, `Sign up` |
 | Tab bar (phone) | `navigation` `Tabs` with links `Home`, `Songs`, `Discover`, `Me`. The header nav and the tab bar are both in the DOM: scope a query to one of them and check it's displayed. Current link: `aria-current="page"`. |
 | Home sections | headings `Your favorites`, `Songs for you`, `Playlists to discover`, `Your other playlists`; each grid is a `list` with the same name |
@@ -880,7 +880,7 @@ P3. Run [axe-core](https://github.com/dequelabs/axe-core) (axe-selenium-python, 
 | D-UT-01 | Rate limit message | nginx answers `429` with HTML, so Login and Sign up show `Request failed with status 429` instead of the design's tone. | That text (UT-AUTH-01-L1) until [Q-UT-01](#14-open-questions) is answered. |
 | D-UT-02 | `/playlists/abc` | A non-numeric ID gets the API's `400`, which the page shows as a load error instead of not found. | The load error (UT-PL-02-N4) until [Q-UT-02](#14-open-questions) is answered. |
 | D-UT-03 | Q-09: deleting a playlist others have as a favorite | Built as the design's default: one confirmation that says how many people lose it. | UT-PL-06-H3. |
-| D-UT-04 | Examples | The design's people and playlists (ana.garcia, *Road Trip*) aren't in the dev data. [DB-11](DB-Design.md#db-11-community-seed-proposed) (proposed) would add five of them with 13 public playlists, but without passwords, so they can't be fixtures. Random content is asserted by shape, so the cases don't change; UT-DISC-01-H5 (13+ public playlists) would no longer need helper users. | Tests create their own users with the same display names ([§5.2](#52-users-and-playlists)). |
+| D-UT-04 | Examples | The design's people and playlists (ana.garcia, *Road Trip*) aren't in the dev data. Since [DB-11](DB-Design.md#db-11-community-seed) (2026-12-02) the seed has five listeners named after Spider-Man characters (`peter.parker`, `mj.watson`, `miles.morales`, `ned.leeds`, `gwen.stacy`) with 13 public playlists, and 6 of `oscargm`'s are public. They have no password, so they can't be fixtures. Random content is asserted by shape, so the cases don't change; a fresh user's Discover now has 19 cards to draw from, so UT-DISC-01-H5 (13+ public playlists) no longer needs helper users. | Tests create their own users with the same display names ([§5.2](#52-users-and-playlists)). |
 
 ## 14. Open questions
 
@@ -889,7 +889,7 @@ P3. Run [axe-core](https://github.com/dequelabs/axe-core) (axe-selenium-python, 
 | Q-UT-01 | What should Login and Sign up say when nginx rate-limits them (`429`)? Proposal: "Too many attempts. Wait a minute and try again." (UI-Design.md Q-11) | `Request failed with status 429` |
 | Q-UT-02 | Should `/playlists/{not a number}` show the not-found state? (UI-Design.md Q-12) | The load error |
 | Q-UT-03 | Can a collaborator favorite a private playlist they can open (BR-05 says public only)? | Not tested |
-| Q-UT-04 | Add `data-testid` attributes? **Answered 2026-12-02:** yes, on text without a role or name, never on controls. The TestCafe suite added them to ui-react-runlist (the list and the rule are in test-ui-testcafe `docs/SELECTORS.md`); they're not deployed yet. | Controls by role and name; that text by `data-testid` once deployed |
+| Q-UT-04 | Add `data-testid` attributes? **Answered 2026-12-02:** yes, on text without a role or name, never on controls. The TestCafe suite added them to ui-react-runlist (the list and the rule are in test-ui-testcafe `docs/SELECTORS.md`); deployed in build `aa6bc64`. | Controls by role and name; that text by `data-testid` |
 
 ---
 

@@ -2,7 +2,7 @@
 
 The database changes behind the web UI ([UI-Design.md](UI-Design.md)) and the API changes it needs ([API-Design.md](API-Design.md), sections marked **(UI)**). This file holds the SQL for each change; the API documents only behavior, and links here for the SQL.
 
-**Status (2026-12-01): implemented.** DB-00 to DB-10 are all in the database project, [db-postgresql-runlist](https://github.com/oggmont/db-postgresql-runlist) (`db/init/01_schema.sql`, folded into the schema rather than kept as migrations), including DB-04's limit of **20 tracks**, and dev and prod run them. Its [data-model.md](https://github.com/oggmont/db-postgresql-runlist/blob/main/docs/data-model.md) describes them as built. The SQL below is the design; where the two differ, the database project's schema is what runs. New changes start here as proposals with the next ID. **DB-11** (community seed data) is the first one, **proposed 2026-12-02**, not applied yet. Each change has an ID (**DB-xx**) that the API spec, the UI spec and the database project refer to.
+**Status (2026-12-01): implemented.** DB-00 to DB-10 are all in the database project, [db-postgresql-runlist](https://github.com/oggmont/db-postgresql-runlist) (`db/init/01_schema.sql`, folded into the schema rather than kept as migrations), including DB-04's limit of **20 tracks**, and dev and prod run them. Its [data-model.md](https://github.com/oggmont/db-postgresql-runlist/blob/main/docs/data-model.md) describes them as built. The SQL below is the design; where the two differ, the database project's schema is what runs. New changes start here as proposals with the next ID. **DB-11** (community seed data) is the first one since: **applied 2026-12-02**. Each change has an ID (**DB-xx**) that the API spec, the UI spec and the database project refer to.
 
 **Contents**
 
@@ -20,7 +20,7 @@ The database changes behind the web UI ([UI-Design.md](UI-Design.md)) and the AP
 - [DB-08 Song search](#db-08-song-search)
 - [DB-09 Indexes for "my playlists"](#db-09-indexes-for-my-playlists)
 - [DB-10 Auth schema for JWT login (API-owned)](#db-10-auth-schema-for-jwt-login-api-owned)
-- [DB-11 Community seed (proposed)](#db-11-community-seed-proposed)
+- [DB-11 Community seed](#db-11-community-seed)
 - [Error mapping](#error-mapping)
 - [Migration order and rollback](#migration-order-and-rollback)
 - [Verification script](#verification-script)
@@ -52,7 +52,7 @@ The database changes behind the web UI ([UI-Design.md](UI-Design.md)) and the AP
 | DB-08 | `track_search` materialized view + `search_tracks(q, limit, offset)` | view, function, indexes | D-08 / G-12 | `GET /tracks?q=` |
 | DB-09 | Indexes for `last_added_at` and `contains_track` | indexes | BR-09, BR-11 / G-07, G-08 | `GET /me/playlists` |
 | DB-10 | `auth` schema: credentials, roles, refresh tokens (JWT login) | reference: owned by the API | D-01, D-11 | `/auth/*`, `POST /users` |
-| DB-11 | **Proposed.** Community seed: 5 sample listeners, 13 public playlists from the existing catalog, 22 favorites | seed data | BR-07 / G-13 | `GET /playlists/random`, `GET /users/{username}/favorites` |
+| DB-11 | **Applied 2026-12-02.** Community seed: 5 listeners, 13 public playlists from the existing catalog, 25 favorites (6 on `oscargm`'s playlists) | seed data | BR-07 / G-13 | `GET /playlists/random`, `GET /users/{username}/favorites` |
 
 ---
 
@@ -479,21 +479,20 @@ The seed itself holds the super user: `oscargm` (user 1) in `app_user`, with rol
 
 ---
 
-## DB-11 Community seed (proposed)
+## DB-11 Community seed
 
-**Status: proposed 2026-12-02, not applied.** No schema change: seed data only.
+**Status: applied 2026-12-02** to dev and prod, and part of db-postgresql-runlist's seed (section 6 of `db/init/02_data.sql`). No schema change: seed data only.
 
-**Why.** Discover (S6) and Home's *Playlists to discover* (S3) show public playlists owned by other people (BR-07). The seed has one user, `oscargm`, whose 20 playlists are private because the Spotify export has no favorites (DBO-03). So on a fresh database, and in prod, Discover is empty for `oscargm`, and anyone who signs up finds nothing to discover and no profile to visit. DB-11 adds five sample listeners whose playlists are public, so every screen has something on it.
+**Why.** Discover (S6) and Home's *Playlists to discover* (S3) show public playlists owned by other people (BR-07). Before DB-11 the seed had one user, `oscargm`, whose 20 playlists were private because the Spotify export has no favorites (DBO-03). So on a fresh database, and in prod, Discover was empty for `oscargm`, and anyone who signed up found nothing to discover and no profile to visit.
 
 **What it adds:**
 
-- **5 users**, taken from the design's examples: `ana.garcia`, `ben.carter`, `diego.ramos`, `kenji.watanabe`, `emma.schulz`. Email `<username>@example.com` marks them as seed rows. Each gets an `auth.user_account` row with role `listener` and **no password**, so nobody can log in as them (like `oscargm` before the API sets his password). `sofia.lopez` is left out: it is the sign-up example.
-- **13 playlists**, 2 or 3 per user, 12 to 16 songs each (under the 20-song limit, so the trigger stays on), no song twice in one playlist (BR-11). Themed on the catalog the seed already has: *Road Trip*, *Sobremesa*, *Space Rock*, *Night Drive*, *Fab Four Deep Cuts*, *Boleros*, *Mexican 80s*, *Rock en tu idioma*, *Coding Focus*, *Tokyo Commute*, *Indie Night*, *Festival Mainstage*, *Sunday Morning*. Most names are the ones the wireframes already use.
-- **22 favorites**: every playlist has at least one, so all 13 are **public** through DB-03. Nine have two, so their badge reads "in 2 people's favorites". Users have 3 to 5 favorites each, so their profiles (S8) are full or nearly full.
+- **5 listeners named after Spider-Man characters** (decided 2026-12-02, instead of the design's example people and instead of labelling them as samples): `peter.parker` (Peter Parker), `mj.watson` (Mary Jane Watson), `miles.morales` (Miles Morales), `ned.leeds` (Ned Leeds), `gwen.stacy` (Gwen Stacy), all `US`, each with a short bio in character. Email `<username>@example.com` marks them as seed rows. Each gets an `auth.user_account` row with role `listener` and **no password**, so nobody can log in as them.
+- **13 playlists**, 2 or 3 per listener, 12 to 16 songs each (under the 20-song limit, so the trigger stays on), no song twice in one playlist (BR-11): *Road Trip*, *Sobremesa* (MJ); *Space Rock*, *Night Drive*, *Fab Four Deep Cuts* (Peter); *Boleros*, *Mexican 80s*, *Rock en tu idioma* (Miles); *Coding Focus*, *Tokyo Commute* (Ned); *Indie Night*, *Festival Mainstage*, *Sunday Morning* (Gwen).
+- **25 favorites**, 5 per listener: their own playlists, each other's, and **six of `oscargm`'s** (*Beatles*, *Hijo de su pin floi*, *Cerati*, *Disclosure*, *Punchis Punchis*, *Música y comfort para volar*; decided 2026-12-02, DBO-08). Every new playlist has at least one favorite, so all 13 are public, and the six of `oscargm`'s become public too: 19 public playlists in all. Those six hold more than 20 songs, so other people now see what a grandfathered playlist looks like.
 - **No new songs.** Every entry is a track already in the catalog, looked up by artist slug, album title and track name (IDs change between seeds). A missing one stops the load and lists itself.
-- **`oscargm` is untouched:** his playlists stay private, and nobody favorites them. Whether the sample users should favorite some of his (which makes those public) is an open question (DBO-08).
 
-**Safe on a live database.** The script only adds. It stops if a real account (one whose email isn't the seed's `@example.com`) already holds one of the five usernames. It skips users and playlists that already exist, and adds songs only to the playlists it created in the same run, so running it twice changes nothing. Favorites are inserted with `WHERE NOT EXISTS`, not `ON CONFLICT`, because the favorite-limit trigger runs before `ON CONFLICT`.
+**Safe on a live database.** The script only adds. It stops if a real account (one whose email isn't the seed's `@example.com`) already holds one of the five usernames. It skips users and playlists that already exist, and adds songs only to the playlists it created in the same run, so running it twice changes nothing. Favorites are inserted with `WHERE NOT EXISTS`, not `ON CONFLICT`, because the favorite-limit trigger runs before `ON CONFLICT`. A favorite of an `oscargm` playlist that was renamed or deleted is skipped.
 
 ```sql
 BEGIN;
@@ -501,11 +500,11 @@ BEGIN;
 -- The five listeners. email @example.com marks them as seed rows.
 CREATE TEMP TABLE community_user (username, display_name, country_code, bio) ON COMMIT DROP AS
 VALUES
-    ('ana.garcia',     'Ana García',     'MX', 'Road trips and Sunday boleros.'),
-    ('ben.carter',     'Ben Carter',     'GB', 'Prog, psych and anything over seven minutes.'),
-    ('diego.ramos',    'Diego Ramos',    'MX', 'Rock en tu idioma and my mom''s records.'),
-    ('kenji.watanabe', 'Kenji Watanabe', 'JP', 'Headphones on. Focus mode.'),
-    ('emma.schulz',    'Emma Schulz',    'DE', 'Indie nights and festival mornings.');
+    ('peter.parker',  'Peter Parker',     'US', 'Science nerd. Pink Floyd on the subway.'),
+    ('mj.watson',     'Mary Jane Watson', 'US', 'Face it, tiger: road trips and boleros.'),
+    ('miles.morales', 'Miles Morales',    'US', 'Brooklyn. Mom''s boleros, my own beats.'),
+    ('ned.leeds',     'Ned Leeds',        'US', 'Guy in the chair. Headphones on.'),
+    ('gwen.stacy',    'Gwen Stacy',       'US', 'Drummer. Indie nights, festival mornings.');
 
 -- Stop if a real account already holds one of these usernames.
 DO $$
@@ -530,19 +529,19 @@ ON CONFLICT DO NOTHING;
 -- Playlists, at most 20 songs each
 CREATE TEMP TABLE community_playlist (owner, name, description) ON COMMIT DROP AS
 VALUES
-    ('ana.garcia',     'Road Trip',          'Windows down, from Monterrey to the coast.'),
-    ('ana.garcia',     'Sobremesa',          'Long lunches that turn into dinner.'),
-    ('ben.carter',     'Space Rock',         'Pink Floyd and the bands who looked up.'),
-    ('ben.carter',     'Night Drive',        'Neon, synths and an empty motorway.'),
-    ('ben.carter',     'Fab Four Deep Cuts', 'The Beatles, no singles allowed.'),
-    ('diego.ramos',    'Boleros',            'Para la sobremesa del domingo.'),
-    ('diego.ramos',    'Mexican 80s',        'Cassettes from my dad''s glovebox.'),
-    ('diego.ramos',    'Rock en tu idioma',  'De Buenos Aires a Guadalajara.'),
-    ('kenji.watanabe', 'Coding Focus',       'Long tracks, few words.'),
-    ('kenji.watanabe', 'Tokyo Commute',      'Twelve stops, zero small talk.'),
-    ('emma.schulz',    'Indie Night',        'Guitars until the bar closes.'),
-    ('emma.schulz',    'Festival Mainstage', 'Hands up for the drop.'),
-    ('emma.schulz',    'Sunday Morning',     'Coffee, sun on the floor, nowhere to be.');
+    ('mj.watson',      'Road Trip',          'Windows down, all the way to the coast.'),
+    ('mj.watson',      'Sobremesa',          'Long lunches that turn into dinner.'),
+    ('peter.parker',   'Space Rock',         'Pink Floyd and the bands who looked up.'),
+    ('peter.parker',   'Night Drive',        'Neon, synths and an empty highway.'),
+    ('peter.parker',   'Fab Four Deep Cuts', 'The Beatles, no singles allowed.'),
+    ('miles.morales',  'Boleros',            'Para la sobremesa del domingo.'),
+    ('miles.morales',  'Mexican 80s',        'Cassettes from my dad''s glovebox.'),
+    ('miles.morales',  'Rock en tu idioma',  'De Buenos Aires a Guadalajara.'),
+    ('ned.leeds',      'Coding Focus',       'Long tracks, few words.'),
+    ('ned.leeds',      'Tokyo Commute',      'Twelve stops, zero small talk.'),
+    ('gwen.stacy',     'Indie Night',        'Guitars until the bar closes.'),
+    ('gwen.stacy',     'Festival Mainstage', 'Hands up for the drop.'),
+    ('gwen.stacy',     'Sunday Morning',     'Coffee, sun on the floor, nowhere to be.');
 
 -- Only playlists that don't exist yet; remember which ones are new.
 CREATE TEMP TABLE community_new (playlist_id INT, name TEXT) ON COMMIT DROP;
@@ -776,32 +775,36 @@ FROM community_entry e
 JOIN community_new n ON n.name = e.playlist
 ORDER BY n.playlist_id, e.ord;
 
--- Favorites: each playlist has at least one, so all 13 are public (DB-03).
+-- Favorites: each new playlist has at least one, so all 13 are public (DB-03),
+-- and six of oscargm's become public too. Each listener has 5.
 -- No ON CONFLICT: the limit trigger runs before it.
 CREATE TEMP TABLE community_favorite (username, owner, playlist) ON COMMIT DROP AS
 VALUES
-    ('ana.garcia',     'ana.garcia',     'Road Trip'),
-    ('ana.garcia',     'ana.garcia',     'Sobremesa'),
-    ('ana.garcia',     'diego.ramos',    'Boleros'),
-    ('ana.garcia',     'diego.ramos',    'Mexican 80s'),
-    ('ana.garcia',     'ben.carter',     'Night Drive'),
-    ('ben.carter',     'ben.carter',     'Space Rock'),
-    ('ben.carter',     'ben.carter',     'Night Drive'),
-    ('ben.carter',     'ben.carter',     'Fab Four Deep Cuts'),
-    ('ben.carter',     'kenji.watanabe', 'Coding Focus'),
-    ('diego.ramos',    'diego.ramos',    'Boleros'),
-    ('diego.ramos',    'diego.ramos',    'Mexican 80s'),
-    ('diego.ramos',    'diego.ramos',    'Rock en tu idioma'),
-    ('diego.ramos',    'ana.garcia',     'Road Trip'),
-    ('diego.ramos',    'ben.carter',     'Space Rock'),
-    ('kenji.watanabe', 'kenji.watanabe', 'Coding Focus'),
-    ('kenji.watanabe', 'kenji.watanabe', 'Tokyo Commute'),
-    ('kenji.watanabe', 'emma.schulz',    'Festival Mainstage'),
-    ('emma.schulz',    'emma.schulz',    'Indie Night'),
-    ('emma.schulz',    'emma.schulz',    'Festival Mainstage'),
-    ('emma.schulz',    'emma.schulz',    'Sunday Morning'),
-    ('emma.schulz',    'ben.carter',     'Fab Four Deep Cuts'),
-    ('emma.schulz',    'kenji.watanabe', 'Tokyo Commute');
+    ('peter.parker',  'peter.parker',  'Space Rock'),
+    ('peter.parker',  'peter.parker',  'Night Drive'),
+    ('peter.parker',  'peter.parker',  'Fab Four Deep Cuts'),
+    ('peter.parker',  'ned.leeds',     'Coding Focus'),
+    ('peter.parker',  'oscargm',       'Hijo de su pin floi'),
+    ('mj.watson',     'mj.watson',     'Road Trip'),
+    ('mj.watson',     'mj.watson',     'Sobremesa'),
+    ('mj.watson',     'miles.morales', 'Boleros'),
+    ('mj.watson',     'peter.parker',  'Night Drive'),
+    ('mj.watson',     'oscargm',       'Beatles'),
+    ('miles.morales', 'miles.morales', 'Boleros'),
+    ('miles.morales', 'miles.morales', 'Mexican 80s'),
+    ('miles.morales', 'miles.morales', 'Rock en tu idioma'),
+    ('miles.morales', 'mj.watson',     'Road Trip'),
+    ('miles.morales', 'oscargm',       'Cerati'),
+    ('ned.leeds',     'ned.leeds',     'Coding Focus'),
+    ('ned.leeds',     'ned.leeds',     'Tokyo Commute'),
+    ('ned.leeds',     'gwen.stacy',    'Festival Mainstage'),
+    ('ned.leeds',     'oscargm',       'Disclosure'),
+    ('ned.leeds',     'oscargm',       'Punchis Punchis'),
+    ('gwen.stacy',    'gwen.stacy',    'Indie Night'),
+    ('gwen.stacy',    'gwen.stacy',    'Festival Mainstage'),
+    ('gwen.stacy',    'gwen.stacy',    'Sunday Morning'),
+    ('gwen.stacy',    'ned.leeds',     'Tokyo Commute'),
+    ('gwen.stacy',    'oscargm',       'Música y comfort para volar');
 
 INSERT INTO playlist_follow (user_id, playlist_id)
 SELECT fan.user_id, p.playlist_id
@@ -817,13 +820,14 @@ UPDATE playlist SET version = 1 WHERE playlist_id IN (SELECT playlist_id FROM co
 COMMIT;
 ```
 
-**Where it goes:**
+**Where it went:**
 
-- **db-postgresql-runlist, for dev and fresh loads:** a new section 6 at the end of `db/init/02_data.sql`, before its version reset and `REFRESH`, without its own `BEGIN`/`COMMIT` (the file is one transaction). Then update `verify.sql` (`app_user` 6, `auth.user_account` 6, `playlist` 33, `playlist_follow` 22, `playlist_track` 2492), `docs/data-model.md` (*About the data*) and the README's seed description. The `playlist_track` total doesn't count the per-playlist limit's exception, which stays at the 20 Spotify playlists.
-- **Prod, without a reset:** a reset deletes what people did in the app, so run the script as it is above, on the VM: back up first (the workflow's `backup` action), then `gcloud compute ssh runlist-db --zone us-central1-a --tunnel-through-iap --command 'sudo docker exec -i runlist-postgres psql -U music -d music_db -v ON_ERROR_STOP=1' < db11_community.sql`. Accounts signed up in prod don't matter, unless one took one of the five usernames: then the script stops and changes nothing.
+- **db-postgresql-runlist:** section 6 of `db/init/02_data.sql` (the same block without its own `BEGIN`/`COMMIT`, after the track limit is turned back on), `verify.sql` (`app_user` 6, `auth.user_account` 6, `playlist` 33, `playlist_follow` 25, `playlist_track` 2492), `docs/data-model.md` (*About the data*), example 28's comment, the README and its CLAUDE.md.
+- **Dev** (2026-12-02): the script above on the running `music-db-postgres`, after a `pg_dump`, without a reset. Dev already had 5 favorites of `oscargm`'s own, so it shows 23 public playlists and 30 favorites.
+- **Prod** (2026-12-02): after the VM's `backup` (`music_db-20261202T112412Z.dump`), the script above through `gcloud compute ssh runlist-db --tunnel-through-iap --command 'sudo docker exec -i runlist-postgres psql -U music -d music_db -v ON_ERROR_STOP=1' < db11_community.sql`. Prod then had exactly the new seed's counts: 6 users, 33 playlists, 2492 entries, 25 favorites; `random_playlists(<oscargm>, 50)` returns 13.
 - **API and UI:** no change. `random_playlists` and the profile endpoints read the new rows as they are.
 
-**Checked** on a throwaway database loaded from today's `db/init` (2026-12-02): every song resolved; 13 playlists of 12 to 16 songs, all public; follower counts 1 or 2; favorites per user 3 to 5; `random_playlists(<oscargm>, 50)` returns 13; the visibility invariant (last query of the [Verification script](#verification-script)) returns no rows; a second run changes nothing; with `ana.garcia` given another email the script stops at the guard.
+**Checked** on throwaway databases: one loaded from the new `db/init`, one from the previous seed with the script applied on top. Both end identical (same users, playlists, entries in order, favorites); verify and every example run clean; a second run changes nothing; with a username taken by another email the script stops at the guard; the undo below brings the counts back to the previous seed exactly.
 
 **Verify** after applying:
 
@@ -831,11 +835,11 @@ COMMIT;
 SELECT u.username, p.name, p.visibility, p.follower_count,
        (SELECT count(*) FROM playlist_track t WHERE t.playlist_id = p.playlist_id) AS songs
 FROM playlist p JOIN app_user u ON u.user_id = p.owner_id
-WHERE u.email LIKE '%@example.com'
-ORDER BY p.playlist_id;                     -- expect: 13 rows, all public, songs 12–16
+WHERE p.visibility = 'public'
+ORDER BY u.username, p.name;               -- expect: 19 rows (13 community, 6 of oscargm's)
 ```
 
-**Undo:** `DELETE FROM app_user WHERE username IN ('ana.garcia','ben.carter','diego.ramos','kenji.watanabe','emma.schulz') AND email LIKE '%@example.com';` The cascades remove their accounts, playlists, songs and favorites, and DB-03 makes nothing else change, except that **a real person who favorited one of these playlists loses that favorite**.
+**Undo:** `DELETE FROM app_user WHERE username IN ('peter.parker','mj.watson','miles.morales','ned.leeds','gwen.stacy') AND email LIKE '%@example.com';` The cascades remove their accounts, playlists, songs and favorites. DB-03 then makes `oscargm`'s six playlists private again, unless someone else has them as a favorite. **A real person who favorited one of the community playlists loses that favorite.**
 
 ---
 
@@ -972,5 +976,5 @@ The last query is also a good permanent check for the database project's `make v
 | DBO-05 | `unlisted` and `share_token` stay unused until share links for private playlists exist (UI-Design.md, Future extensions). Keep the lookup value, or drop it then. |
 | DBO-07 | Seed playlists with more than 20 tracks (DB-04): all 20 of them, kept and closed to new tracks. If the seed should obey the limit, trim each one to its first 20 entries and remove the exception from `make verify`. |
 | DBO-06 | Duplicate tracks in a playlist (UI-Design.md Q-05): if they're forbidden, add `UNIQUE (playlist_id, track_id)` to `playlist_track`, after removing existing duplicates. |
-| DBO-08 | DB-11: should the sample users also favorite some of `oscargm`'s playlists? That makes those playlists public (visible to anyone, in Discover and on the sample profiles) and shows how a seed playlist over 20 songs looks to others. It would also answer API-Test-Design.md Q-T-06 (a public source over 20 tracks to copy). Default: no, his library stays private. |
-| DBO-09 | DB-11: should the sample profiles say they are samples (for example a bio that starts with "Sample listener ·")? Prod has real sign-ups, so people may take them for real accounts. Default in the script: plain bios. |
+| DBO-08 | **Decided 2026-12-02: yes.** DB-11's listeners favorite six of `oscargm`'s playlists, which makes them public. It also answers API-Test-Design.md Q-T-06: those six are public sources over 20 tracks. |
+| DBO-09 | **Decided 2026-12-02: no label.** DB-11's listeners don't say they're samples; they're named after Spider-Man characters instead of the design's example people. |

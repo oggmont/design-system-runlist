@@ -173,7 +173,7 @@ The database enforces most rules itself. See [Mapping database errors to HTTP](#
 | `DELETE` | `/playlists/{id}/tracks/{position}` | Remove one entry | owner, editor |
 | `DELETE` | `/playlists/{id}/tracks?track_id=` | Remove every occurrence of a track | owner, editor |
 | **Collaborators** | | | |
-| `GET` | `/playlists/{id}/collaborators` | List collaborators | owner, collaborators |
+| `GET` | `/playlists/{id}/collaborators` | List collaborators | owner, collaborators (`401` without a token, even on a public playlist) |
 | `PUT` | `/playlists/{id}/collaborators/{username}` | Add a collaborator or change their role | owner |
 | `DELETE` | `/playlists/{id}/collaborators/{username}` | Remove a collaborator (or leave) | owner, self |
 | **Library** | | | |
@@ -974,7 +974,7 @@ Road Trip leaves Ana's profile but **stays public**, because ben.carter and kenj
 
 #### `GET /me/following/playlists`
 
-**(UI)** Accepts `?sort=name` (A–Z, accent-insensitive), which Home and the profile use, or `followed_at` (the default). At most 5 items. For another user's favorites, see [`GET /users/{username}/favorites`](#get-usersusernamefavorites).
+**(UI)** Accepts `?sort=name` (A–Z, accent-insensitive), which Home and the profile use, or `followed_at` (the default: oldest first, the same order as `GET /users/{username}/favorites`). At most 5 items. For another user's favorites, see [`GET /users/{username}/favorites`](#get-usersusernamefavorites).
 
 ### Visibility follows favorites
 
@@ -1295,7 +1295,7 @@ POST /api/v1/admin/albums
 }
 ```
 
-If the artists or the primary genre are missing, the commit fails with `integrity_constraint_violation`, which the API returns as `422`.
+If the artists or the primary genre are missing, the commit fails with `integrity_constraint_violation`, which the API returns as `422`. The API checks two things first, also `422`, field `genres` or `release_year`: genres without a primary are `primary_genre_required`, two or more primaries `multiple_primary_genres`; a `release_year` that isn't the year of `release_date` is `invalid_release_year` (the database would otherwise replace it with the date's year).
 
 Creating an artist answers `201` with `Location: /api/v1/artists/{slug}`, and an album `201` with `Location: /api/v1/albums/{id}`. A slug or UPC that's taken answers `409` (`slug_taken`, `upc_taken`).
 

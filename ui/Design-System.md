@@ -121,7 +121,7 @@ Every interactive component lists its states. *All* of them also have **focus** 
 | **Count / meter** | "3 of 5", "7 / 20", "9 of 20" in `--t-small`, `tabular-nums`. The 20-song version also has a thin bar. | normal · near the limit (≥ 90%, `--c-text` and bold) · at the limit (says "Full" or "Limit reached"). |
 | **Dialog** | Title, body, actions on the right (Cancel, then the primary). ✕ in the corner. | Opens with focus on the first field, or on the primary when there's no field. Esc closes it. Full screen on phones. Variants: create playlist, edit details (same form, filled in, "Save"), replace a favorite, last favorite, delete. |
 | **Toast** | Icon, message, at most one action. | info · success · error. 5 s, paused while hovered or focused. `role="status"`. |
-| **Avatar** | Image or initials on a color made from the username. Sizes 32 (header), 40 (owner line), 128 (profile). | image · initials. |
+| **Avatar** | Image or initials on a color made from the username, from the avatar palette: the cover hues darkened so white initials reach 4.5:1 (`#2445E0`, `#C42A4C`, `#1A7A50`, `#A35F00`, `#5B36C9`, `#0E7C86`; UI-Design.md D-18). Sizes 32 (header), 40 (owner line), 128 (profile). | image · initials. |
 | **Header / nav** | Logo, links (Home, Songs, Discover), New playlist button, avatar menu. | The current link uses `aria-current="page"`. |
 | **Section header** | Title (`--t-h2`), optional count, optional "See all →" and Shuffle. | – |
 | **Placeholder (skeleton)** | `--c-surface-2` blocks the size of the content. | A slow shimmer, turned off with reduced motion. |

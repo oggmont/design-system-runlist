@@ -4,7 +4,7 @@ The first version (v1) of **Runlist**, the web app of the music-db playlist plat
 
 **Working name:** *Runlist*, a list of songs to run through. The name is a placeholder and appears only in the mockups.
 
-**Status:** v1 is built in **React** ([ui-react-runlist](https://github.com/oggmont/ui-react-runlist)) and running in prod: UI build `62521a9`, API build `7a59337`, both deployed 2026-11-14. This document describes that build (updated 2026-12-01); the UI text quoted here is the build's. The visual direction is **Proposal A, Sleeve**. The end-to-end tests for it are in [UI-Test-Design.md](UI-Test-Design.md).
+**Status:** v1 is built in **React** ([ui-react-runlist](https://github.com/oggmont/ui-react-runlist)) and running in prod: UI build `aa6bc64` (deployed 2026-12-02; it added `data-testid`s only), API build `7a59337` (deployed 2026-11-14). This document describes that build (updated 2026-12-02); the UI text quoted here is the build's. The visual direction is **Proposal A, Sleeve**. The end-to-end tests for it are in [UI-Test-Design.md](UI-Test-Design.md).
 
 **Contents**
 
@@ -79,6 +79,8 @@ Decisions taken since the first draft. Each one updates the rules and screens be
 | D-14 | 2026-11-11 | A playlist holds **at most 20 songs** (was 100). Seed playlists that already have more keep their songs, show their real count (for example "75 / 20") and are **Full**. | BR-03, S4, S5, S7, G-03, DB-Design.md [DB-04](DB-Design.md#db-04-track-limit-20-per-playlist) |
 | D-15 | 2026-12-01 | On a phone, where the account menu is hidden, **Log out** is a button on your own profile (the **Me** tab). Recorded from the build; the mockups have no log out on a phone. | S8, [Navigation](#navigation), [Responsive behavior](#responsive-behavior) |
 | D-16 | 2026-12-01 | On someone else's playlist, a signed-in visitor gets **+ Add** on each song row, to add that song to one of their own playlists. Signed-out visitors get no row action; the owner gets ⋯. Recorded from the build (was: no menu on rows for non-owners). | S7, [Add to playlist](#add-to-playlist) |
+| D-17 | 2026-12-02 | The header's account button is named **`Account menu, {initials}`** (for example `Account menu, AG`), so its name contains the initials it shows (WCAG 2.5.3); just `Account menu` when the avatar is a photo. Finding F-04. | [Navigation](#navigation), UI-Test-Design.md § Locators |
+| D-18 | 2026-12-02 | **Avatar colors** have their own palette: the cover palette's hues, darkened where needed so white initials reach 4.5:1 (`#2445E0`, `#C42A4C`, `#1A7A50`, `#A35F00`, `#5B36C9`, `#0E7C86`). Covers keep their colors (they're decorative). Finding F-05. | S7, S8, [Design-System.md](ui/Design-System.md) |
 
 ---
 
@@ -653,12 +655,12 @@ In the mockups you can try: searching songs, the add menu (last used first, then
 | G-10 | **New playlists are private** (BR-10). | `POST /playlists` always creates `private`; sending `visibility` → `422 visibility_follows_favorites`. | S5 |
 | G-11 | **Visibility follows favorites** (BR-12, BR-13, D-10). | Trigger `playlist_visibility_from_favorites`: `public` while any `playlist_follow` row exists, `private` otherwise. `PATCH` no longer takes `visibility`. Follow and unfollow return `200` with the new `visibility` and `follower_count`. [Visibility follows favorites](API-Design.md#visibility-follows-favorites) | S6, S7, S8 |
 | G-12 | **Song search with full song rows** (D-08). | `GET /tracks?q=&limit=&offset=` with `search_tracks(q, limit, offset)`, over title, artist and album. [`GET /tracks?q=`](API-Design.md#get-tracksq--song-search) | S4 |
-| G-13 | **Something to discover** (BR-07). The seed's only user has 20 private playlists, so Discover and *Playlists to discover* are empty on a fresh database and in prod, and there's no other profile to open. **Proposed 2026-12-02**, not applied. | No API change. Seed data: 5 sample listeners with 13 public playlists from the existing catalog, [DB-Design.md DB-11](DB-Design.md#db-11-community-seed-proposed). | S3, S6, S8 |
+| G-13 | **Something to discover** (BR-07). The seed's only user had 20 private playlists, so Discover and *Playlists to discover* were empty on a fresh database and in prod, and there was no other profile to open. **Applied 2026-12-02** in dev and prod. | No API change. Seed data: 5 listeners named after Spider-Man characters, with 13 public playlists from the existing catalog, who also favorite 6 of `oscargm`'s: [DB-Design.md DB-11](DB-Design.md#db-11-community-seed). | S3, S6, S8 |
 
 Smaller notes:
 - **Words:** the API keeps "follow". The UI says "favorite". If "follow a playlist" will mean something else later (for example, a feed without the limit of 5), favorites would need their own table. Today one relationship is enough.
 - **Login (D-01):** API-Design.md now describes the API's own login in [Authentication](API-Design.md#authentication-auth).
-- **Status (2026-12-01):** G-01 to G-12 are implemented in the API and the database and deployed (G-13 is a proposal). REQUIREMENTS.md lists them (ACC-20, ACC-21, USR-06, PL-28 to PL-32, FOL-10 to FOL-12, CAT-18, CAT-19).
+- **Status (2026-12-02):** G-01 to G-12 are implemented in the API and the database and deployed; G-13 is seed data, applied in dev and prod. REQUIREMENTS.md lists them (ACC-20, ACC-21, USR-06, PL-28 to PL-32, FOL-10 to FOL-12, CAT-18, CAT-19).
 - **Avatar:** `avatar_url` only takes a URL, and there's no upload. v1 shows initials when it's empty.
 - **CORS:** in dev the API allows `http://localhost:5173` (REQUIREMENTS.md SEC-02). In prod the browser only talks to the UI's origin, whose nginx forwards `/api` to the API, so no CORS is involved.
 
@@ -671,17 +673,17 @@ The stack is React (D-03). It's built in [ui-react-runlist](https://github.com/o
 - **Session per tab.** The access token stays in memory; the refresh token is in `sessionStorage` (`runlist.refresh_token`), so a reload keeps you signed in and a new tab starts signed out. Refreshes are single-flight, because the API revokes the session when a refresh token is used twice.
 - **A new build under an open tab.** After a deploy, a tab on the old build can ask for code chunks that are gone. The app reloads once at the page it was opening; if the chunk is really missing, it shows "Something went wrong" instead of reloading again.
 - **Rate limit.** In the production image, nginx allows 10 log-in, refresh and sign-up requests a minute per IP (burst 10) and answers `429` after that. The UI shows the generic error for it today (Q-11).
-- **No `data-testid` in prod yet.** End-to-end tests locate elements by role and accessible name ([UI-Test-Design.md § Locators](UI-Test-Design.md#7-locators)). CSS Modules hash class names, so classes aren't usable as selectors. The TestCafe suite (test-ui-testcafe, `docs/SELECTORS.md`) adds `data-testid`s to text that has no role or name (badges, meta lines, counts, song cells, toasts); they're in ui-react-runlist's working tree, not deployed (Q-UT-04).
+- **`data-testid` only on text without a role.** End-to-end tests locate controls by role and accessible name ([UI-Test-Design.md § Locators](UI-Test-Design.md#7-locators)). CSS Modules hash class names, so classes aren't usable as selectors. Since build `aa6bc64` (2026-12-02), text that has no role or name (badges, meta lines, counts, song cells, toasts) carries a `data-testid`, listed in test-ui-testcafe's `docs/SELECTORS.md` (Q-UT-04).
 
-**Known gaps in the build.** The end-to-end suites built from [UI-Test-Design.md](UI-Test-Design.md) (TestCafe, Selenium, Cypress) assert this document and mark these cases as known issues. Each suite's `docs/FINDINGS.md` has the cause and a proposed fix; the IDs below are theirs (Cypress has all seven).
+**Known gaps in the build.** The end-to-end suites built from [UI-Test-Design.md](UI-Test-Design.md) (TestCafe, Selenium, Cypress) assert this document and mark these cases as known issues. Each suite's `docs/FINDINGS.md` has the cause and a proposed fix; the IDs below are theirs (Cypress has all seven). **Fixed on 2026-12-02 in ui-react-runlist's working tree, with unit tests; not deployed yet:** F-01, F-02, F-04, F-05, F-06, F-07. When the build reaches prod, remove the suites' known-issue markers for them (they fail the run while still marked) and drop their rows here. F-03 waits for Q-13.
 
 | ID | Case | What the build does instead | Where |
 |---|---|---|---|
 | F-01 | UT-AUTH-01-E1 | Submitting an empty Login form leaves focus on `Log in` instead of `Username or email`: the focus runs before React re-renders. Sign up does it right. | `LoginPage.jsx` |
 | F-02 | UT-PL-03-U2 | *Log in to favorite playlists* stays open on top of the Login page after `Log in`, and its overlay blocks the form. | `LoginPromptDialog`, `FavoritesProvider` |
 | F-03 | UT-EDIT-01-P1 | A rename made elsewhere while *Edit details* is open isn't detected: the save overwrites it. `PATCH` checks `If-Match`, but `version` only changes with the track list. A design decision: Q-13. | API `playlist.version` |
-| F-04 | UT-A11Y-01-H1 | The header's `Account menu` button shows initials but its accessible name doesn't contain them (WCAG 2.5.3). | `Header.jsx` |
-| F-05 | UT-A11Y-01-H1 | Some avatar colors give white initials less than 4.5:1 contrast; which ones depends on the username. | `avatarColor` in `src/lib/cover.js` |
+| F-04 | UT-A11Y-01-H1 | The header's `Account menu` button shows initials but its accessible name doesn't contain them (WCAG 2.5.3). Fix: the name is `Account menu, {initials}` (D-17). | `Header.jsx` |
+| F-05 | UT-A11Y-01-H1 | Some avatar colors give white initials less than 4.5:1 contrast; which ones depends on the username. Fix: avatars use their own palette, the cover hues darkened to at least 4.5:1 (D-18). | `avatarColor` in `src/lib/cover.js` |
 | F-06 | UT-A11Y-01-H3 | Closing a dialog with Esc leaves focus on `<body>` instead of the button that opened it. | `Modal.jsx` |
 | F-07 | UT-NAV-05-N1 | When a page's code chunk is really gone, the app reloads forever instead of once: the "reloaded once" flag is cleared before the reload. | `src/app/staleBuild.js` |
 

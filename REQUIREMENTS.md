@@ -502,7 +502,7 @@ Where the implementation still departs from API-Design.md. Earlier rows (the tok
 |---|---|---|
 | Short password at sign-up | `422 weak_password` | `422 validation_failed` with `details` on `password`: the request's own validation (8 to 72 characters) runs before the password policy, so `weak_password` is only returned by `PUT /me/password` and `PUT /admin/users/{username}/password`. |
 
-The API test suites built from [API-Test-Design.md](API-Test-Design.md) (test-restapi-java, -javascript, -python, -robot) found the differences below on dev on 2026-12-01. Each suite's `docs/FINDINGS.md` lists them under the same IDs (F-01 to F-10) and keeps a known-issue test for each. Fix the API or change the design, then close the row here and in the suites. F-07 is an open question rather than a difference: [Q-T-04](API-Test-Design.md#12-open-questions).
+The API test suites built from [API-Test-Design.md](API-Test-Design.md) (test-restapi-java, -javascript, -python, -robot) found the differences below on dev on 2026-12-01. Each suite's `docs/FINDINGS.md` lists them under the same IDs (F-01 to F-10) and keeps a known-issue test for each. **Fixed on 2026-12-02 in restapi-spring-runlist's working tree, not deployed yet:** F-01, F-02, F-03, F-05, F-06, F-08, F-09 and F-10, each with a test in `DesignFindingsIT`. Once deployed, remove those rows here and the suites' known-issue markers. F-04 is still open (a decision: is hiding routes from anonymous callers intended?). F-07 was a question, answered with `204` ([Q-T-04](API-Test-Design.md#12-open-questions)).
 
 | Topic | API-Design.md | restapi-spring-runlist |
 |---|---|---|

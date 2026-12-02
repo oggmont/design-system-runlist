@@ -96,7 +96,7 @@ flowchart LR
 
 **Decided** (see the [Decision log](UI-Design.md#decision-log)): React for the front end, the API's own login for now, and the *Sleeve* visual direction.
 
-**Built:** v1 runs in prod (UI build `62521a9`, API build `7a59337`, deployed 2026-11-14), and UI-Design.md describes that build. Its end-to-end tests are designed in [UI-Test-Design.md](UI-Test-Design.md).
+**Built:** v1 runs in prod (UI build `aa6bc64`, deployed 2026-12-02; API build `7a59337`, deployed 2026-11-14), and UI-Design.md describes that build. Its end-to-end tests are designed in [UI-Test-Design.md](UI-Test-Design.md).
 
 **Mockups:** [ui/mockups/index.html](ui/mockups/index.html), on desktop and phone. *Sleeve* (light, covers first, top navigation) is the **chosen** direction. *Gig poster* (dark, dense, sidebar) is kept for reference.
 
@@ -111,7 +111,7 @@ flowchart LR
 - **Triggers keep counters right.** `follower_count`, `following_count`, `updated_at`, playlist positions on append, and `track.composer` are maintained by triggers. The API never writes them.
 - **Optimistic concurrency for playlists.** `playlist.version` is exposed as an `ETag`, and writes send `If-Match`. A stale version gets `412 Precondition Failed`.
 - **Private things stay invisible.** A playlist the caller can't see returns `404`, not `403`, so its existence isn't leaked.
-- **Examples are illustrative.** The users and playlists in the spec (ana.garcia, ben.carter, *Road Trip* = playlist 20…) and its IDs come from an earlier seed. Today's seed is one listener's Spotify library (`oscargm` and 20 private playlists) and its catalog ([DB-11](DB-Design.md#db-11-community-seed-proposed) proposes adding five of the example users), so look IDs up by slug (`the-beatles`, `abbey-road`) rather than copying them from the spec. See [About the data](https://github.com/oggmont/db-postgresql-runlist/blob/main/docs/data-model.md#about-the-data).
+- **Examples are illustrative.** The users and playlists in the spec (ana.garcia, ben.carter, *Road Trip* = playlist 20…) and its IDs come from an earlier seed. Today's seed is one listener's Spotify library (`oscargm` and 20 playlists) and its catalog, plus five listeners named after Spider-Man characters with 13 public playlists ([DB-11](DB-Design.md#db-11-community-seed)), so look IDs up by slug (`the-beatles`, `abbey-road`) rather than copying them from the spec. See [About the data](https://github.com/oggmont/db-postgresql-runlist/blob/main/docs/data-model.md#about-the-data).
 
 ---
 
@@ -204,8 +204,7 @@ The full table is in [Mapping database errors to HTTP](API-Design.md#mapping-dat
 - **Username renames.** Usernames are permanent because they appear in URLs. Allowing renames would also need redirects.
 - **API integration tests and the seed.** The API's integration tests were written for the earlier seed (Abbey Road = album 359, oscargm = user 8), and many fail against today's Spotify seed. CI runs them without blocking the deploy; only the unit tests gate it. See REQUIREMENTS.md TST-04. [API-Test-Design.md](API-Test-Design.md) is written to work with any seed.
 - **Open UI questions.** For example, whether people should be told when a favorite they had becomes private. See [Open questions](UI-Design.md#open-questions).
-- **An empty Discover.** The seed's only user has private playlists, so there's nothing to discover. [DB-11](DB-Design.md#db-11-community-seed-proposed) proposes five sample listeners with 13 public playlists (G-13).
-- **Known gaps found by the test suites.** Seven in the UI ([Known gaps in the build](UI-Design.md#implementation-notes-react)) and ten in the API ([REQUIREMENTS.md §24](REQUIREMENTS.md#24-design-vs-implementation)).
+- **Known gaps found by the test suites.** Seven in the UI ([Known gaps in the build](UI-Design.md#implementation-notes-react)) and ten in the API ([REQUIREMENTS.md §24](REQUIREMENTS.md#24-design-vs-implementation)). All but three are fixed in the implementation repos and wait for the next deploy; still open: UI F-03 (Q-13, a rename under an open Edit dialog), API F-04 (anonymous calls to unknown routes get `401`).
 
 ---
 
